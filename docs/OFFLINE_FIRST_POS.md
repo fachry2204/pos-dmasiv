@@ -1,6 +1,6 @@
 # Desain Offline-First POS-DMASIV
 
-Status: rancangan teknis; implementasi bertahap belum dimulai.
+Status: fondasi backend perangkat dan monitoring sudah dibuat pada branch `feature/offline-first-pos`; alur checkout offline, kuota stok, grant, IndexedDB, dan sync engine masih tahap berikutnya.
 Target: seluruh POS (toko utama dan lokasi event) dapat beroperasi saat internet terputus.
 
 ## 1. Prinsip arsitektur
@@ -126,7 +126,25 @@ Status perangkat:
 - OFFLINE_READY: offline grant, snapshot dan kuota tersedia serta valid.
 - OFFLINE_LIMITED: grant/snapshot/quota kedaluwarsa atau data tidak lengkap.
 
-## 8. Urutan implementasi
+## 8. Implementasi tahap pertama
+
+Fondasi backend pada branch `feature/offline-first-pos`:
+- Tabel `pos_devices` untuk identitas perangkat yang tidak bergantung pada akun kasir.
+- Metadata sumber transaksi pada `sales`: `source`, `pos_device_id`, dan `local_transaction_id`.
+- API registrasi/list perangkat, pencabutan perangkat, heartbeat jumlah transaksi pending, dan monitoring.
+- Perangkat dengan pending count terakhir lebih dari nol tidak dapat dicabut melalui endpoint biasa.
+- Dashboard monitoring menampilkan jumlah pending berdasarkan laporan terakhir perangkat. Angka ini adalah laporan terakhir, bukan pembacaan langsung dari IndexedDB; tampilkan waktu laporan agar Admin mengetahui tingkat kesegarannya.
+
+Endpoint tahap pertama (semua di balik Sanctum):
+- `GET /api/offline/devices`
+- `POST /api/offline/devices`
+- `PATCH /api/offline/devices/{device}/revoke`
+- `POST /api/offline/devices/{device}/heartbeat`
+- `GET /api/offline/monitoring`
+
+Tahap ini belum mengaktifkan transaksi offline dan belum menjamin kuota stok. Jangan mengaktifkan mode offline pada kasir sebelum endpoint grant, alokasi kuota, dan sync transaksi selesai.
+
+## 9. Urutan implementasi
 
 1. Fondasi backend: device registry, grant, stock allocation, migrations, policies, audit.
 2. API bootstrap dan alokasi quota dengan locking dan expiry.
@@ -138,7 +156,7 @@ Status perangkat:
 8. Kas shift, rekonsiliasi cash, dan integrasi laporan.
 9. QA multi-device dan race-condition tests.
 
-## 9. Kriteria penerimaan
+## 10. Kriteria penerimaan
 
 - POS toko dan event dapat dibuka setelah app shell terpasang dan perangkat memiliki snapshot/grant valid.
 - Penjualan tunai offline tetap tersimpan setelah reload/browser restart.
