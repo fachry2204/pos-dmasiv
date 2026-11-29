@@ -59,9 +59,9 @@ final class OfflineDeviceController
     {
         $this->authorizeManagement($request);
 
-        if ($device->pending_transactions_count > 0) {
+        if ($device->pending_transactions_count > 0 || ! $device->last_pending_report_at || $device->last_pending_report_at->lt(now()->subMinutes(15))) {
             return response()->json([
-                'message' => 'Perangkat masih melaporkan transaksi lokal yang belum tersinkronisasi. Selesaikan atau rekonsiliasi transaksi sebelum mencabut perangkat.',
+                'message' => 'Pencabutan ditolak: perangkat masih memiliki transaksi pending atau laporan terakhirnya sudah kedaluwarsa. Hubungkan perangkat, kirim heartbeat, dan rekonsiliasi antrean terlebih dahulu.',
                 'pending_transactions_count' => $device->pending_transactions_count,
             ], 409);
         }
@@ -175,6 +175,8 @@ final class OfflineDeviceController
         abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
 
         abort_if($device->pending_transactions_count > 0, 409, 'Perangkat masih memiliki transaksi offline yang belum tersinkronisasi.');
+        $hasPreviousGrant = OfflineGrant::query()->where('pos_device_id', $device->id)->exists();
+        abort_if($hasPreviousGrant && (! $device->last_pending_report_at || $device->last_pending_report_at->lt(now()->subMinutes(15))), 409, 'Perangkat harus mengirim heartbeat terbaru sebelum menerima grant baru.');
 
         $data = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
