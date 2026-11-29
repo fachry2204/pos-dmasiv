@@ -57,6 +57,7 @@ async function loadOfflineBase() {
 
   offlineMode.value = true;
   paymentMethod.value = 'cash';
+  paidAmount.value = 0;
   customerId.value = '';
   promotionCode.value = '';
   voucherCode.value = '';
