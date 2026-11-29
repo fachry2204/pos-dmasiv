@@ -57,6 +57,7 @@ function navigationGroups() {
       { title: 'Kasir Toko', path: '/pos/store', icon: '▣' },
       { title: 'Kasir Event', path: '/pos/event', icon: '⌂' },
       { title: 'Transaksi', path: '/transactions', icon: '↔' },
+      { title: 'Perangkat Offline', path: '/offline', icon: '⇄' },
     ] },
     { label: 'Inventory', items: [
       { title: 'Produk', path: '/products', icon: '▤' },
