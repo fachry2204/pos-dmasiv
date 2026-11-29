@@ -225,10 +225,8 @@ export async function cleanupSyncedOfflineTransactions() {
 }
 
 export async function syncPendingOfflineTransactions(api) {
-  const session = await getOfflineSession();
-  if (!session) return { synced: 0, pending: await countPendingOfflineTransactions(), needsReview: 0 };
-
-  const { credentials } = session;
+  const credentials = await getOfflineCredentials();
+  if (!credentials?.device_token || !credentials?.grant_token) return { synced: 0, pending: await countPendingOfflineTransactions(), needsReview: 0 };
   const rows = (await listOfflineTransactions()).filter(row => row.status === 'PENDING');
   let synced = 0;
   let needsReview = 0;
@@ -277,9 +275,11 @@ export async function syncPendingOfflineTransactions(api) {
   }
 
   await cleanupSyncedOfflineTransactions();
-  return {
+  const summary = {
     synced,
     pending: await countPendingOfflineTransactions(),
     needsReview,
   };
+  window.dispatchEvent(new CustomEvent('pos:offline-sync', { detail: summary }));
+  return summary;
 }
