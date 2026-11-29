@@ -77,7 +77,6 @@ final class OfflineDeviceController
 
     public function heartbeat(Request $request, PosDevice $device): JsonResponse
     {
-        abort_unless($request->user()->can('pos.store') || $request->user()->can('pos.event') || $request->user()->can('inventory.manage'), 403);
         abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
         $providedToken = (string) $request->header('X-POS-Device-Token');
         abort_unless($providedToken !== '' && hash_equals($device->device_token_hash, hash('sha256', $providedToken)), 401, 'Kredensial perangkat tidak valid.');
