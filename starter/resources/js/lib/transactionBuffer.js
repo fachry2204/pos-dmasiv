@@ -1,6 +1,7 @@
 const DATABASE_NAME = 'pos-dmasiv-offline';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const STORE_NAME = 'pending-transactions';
+const SNAPSHOT_STORE = 'pos-snapshots';
 
 function openDatabase() {
   if (typeof indexedDB === 'undefined') {
@@ -14,6 +15,9 @@ function openDatabase() {
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         const store = database.createObjectStore(STORE_NAME, { keyPath: 'idempotencyKey' });
         store.createIndex('createdAt', 'createdAt', { unique: false });
+      }
+      if (!database.objectStoreNames.contains(SNAPSHOT_STORE)) {
+        database.createObjectStore(SNAPSHOT_STORE, { keyPath: 'key' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -81,5 +85,29 @@ export async function deletePendingTransaction(idempotencyKey) {
     transaction.objectStore(STORE_NAME).delete(idempotencyKey);
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error || new Error('Transaksi buffer tidak dapat dihapus.'));
+  });
+}
+
+export async function savePosSnapshot(key, value) {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(SNAPSHOT_STORE, 'readwrite');
+    transaction.objectStore(SNAPSHOT_STORE).put({
+      key,
+      value,
+      updatedAt: new Date().toISOString(),
+    });
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error || new Error('Cache data POS gagal disimpan.'));
+  });
+}
+
+export async function getPosSnapshot(key) {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(SNAPSHOT_STORE, 'readonly');
+    const request = transaction.objectStore(SNAPSHOT_STORE).get(key);
+    request.onsuccess = () => resolve(request.result?.value ?? null);
+    request.onerror = () => reject(request.error || new Error('Cache data POS tidak dapat dibaca.'));
   });
 }
