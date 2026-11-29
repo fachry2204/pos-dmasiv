@@ -122,6 +122,7 @@ final class OfflineDeviceTest extends TestCase
             ->assertJsonPath('catalog.0.offline_quantity', 6)
             ->assertJsonPath('offline_payment_methods.0', 'cash');
 
+        $device->update(['pending_transactions_count' => 1]);
         $localTransactionId = (string) Str::uuid();
         $syncPayload = [
             'device_uuid' => $device->uuid,
@@ -149,6 +150,7 @@ final class OfflineDeviceTest extends TestCase
             'product_id' => $product->id,
             'consumed_quantity' => 1,
         ]);
+        $this->assertDatabaseHas('pos_devices', ['id' => $device->id, 'pending_transactions_count' => 0]);
 
         $this->withHeaders([
             'X-POS-Device-Token' => $deviceToken,
@@ -157,6 +159,16 @@ final class OfflineDeviceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('duplicate', true);
 
+        $this->assertDatabaseCount('sales', 1);
+
+        $changedPayload = $syncPayload;
+        $changedPayload['items'][0]['quantity'] = 2;
+        $changedPayload['payments'][0]['amount'] = 4000;
+        $this->withHeaders([
+            'X-POS-Device-Token' => $deviceToken,
+            'X-POS-Offline-Grant' => $grantToken,
+        ])->postJson('/api/offline/sync', $changedPayload)
+            ->assertUnprocessable();
         $this->assertDatabaseCount('sales', 1);
     }
 
