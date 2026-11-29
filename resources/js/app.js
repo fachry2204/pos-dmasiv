@@ -15,14 +15,33 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+let syncInFlight = null;
+
 async function syncWhenOnline() {
-  try {
-    await cleanupSyncedOfflineTransactions();
-    await syncPendingOfflineTransactions(api);
-  } catch {
-    // Keep local pending transactions intact; POS screens show their sync state.
-  }
+  if (!navigator.onLine) return;
+  if (syncInFlight) return syncInFlight;
+
+  syncInFlight = (async () => {
+    try {
+      await cleanupSyncedOfflineTransactions();
+      await syncPendingOfflineTransactions(api);
+    } catch {
+      // Keep local pending transactions intact; POS screens show their sync state.
+    } finally {
+      syncInFlight = null;
+    }
+  })();
+
+  return syncInFlight;
 }
 
 window.addEventListener('online', syncWhenOnline);
 window.addEventListener('load', syncWhenOnline);
+window.addEventListener('focus', syncWhenOnline);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncWhenOnline();
+});
+
+// Retry pending transactions while the app remains open. The sync service respects
+// each transaction's next_retry_at backoff and serializes requests within this tab.
+window.setInterval(syncWhenOnline, 30_000);
