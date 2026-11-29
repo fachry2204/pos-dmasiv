@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', HealthController::class);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/offline/sync', [OfflineSyncController::class, 'store'])->middleware('throttle:60,1');
+Route::post('/offline/devices/{device}/heartbeat', [OfflineDeviceController::class, 'heartbeat'])->middleware('throttle:120,1');
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
@@ -37,7 +38,6 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/offline/devices/{device}/grants', [OfflineDeviceController::class, 'issueGrant']);
     Route::post('/offline/bootstrap', [OfflineDeviceController::class, 'bootstrap']);
     Route::patch('/offline/devices/{device}/revoke', [OfflineDeviceController::class, 'revoke']);
-    Route::post('/offline/devices/{device}/heartbeat', [OfflineDeviceController::class, 'heartbeat']);
     Route::get('/offline/monitoring', [OfflineDeviceController::class, 'monitoring']);
 
     Route::apiResource('products', ProductController::class)->only(['index', 'show', 'store', 'update']);
