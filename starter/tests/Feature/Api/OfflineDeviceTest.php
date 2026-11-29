@@ -128,7 +128,7 @@ final class OfflineDeviceTest extends TestCase
             'device_uuid' => $device->uuid,
             'local_transaction_id' => $localTransactionId,
             'local_created_at' => now()->addSeconds(5)->toIso8601String(),
-            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'items' => [['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 2000]],
             'payments' => [['method' => 'cash', 'amount' => 2000]],
         ];
 
