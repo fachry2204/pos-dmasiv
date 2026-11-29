@@ -12,16 +12,20 @@ const sessionError = ref('');
 
 onMounted(async () => {
   if (isAuthenticated.value) {
-    try {
-      await hydrateSession();
-      sessionError.value = '';
-    } catch (error) {
-      if (error?.response?.status === 401) {
-        sessionError.value = 'Sesi berakhir. Silakan masuk kembali.';
-        clearSession();
-      } else {
-        // Keep the cached user and local POS buffer available when the server is offline.
-        sessionError.value = 'Koneksi server tidak tersedia. Mode offline aktif; transaksi akan disimpan di buffer sampai koneksi pulih.';
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      sessionError.value = 'Mode offline aktif. Sesi lokal dipertahankan dan transaksi akan masuk buffer.';
+    } else {
+      try {
+        await hydrateSession();
+        sessionError.value = '';
+      } catch (error) {
+        if (error?.response?.status === 401) {
+          sessionError.value = 'Sesi berakhir. Silakan masuk kembali.';
+          clearSession();
+        } else {
+          // Keep the cached user and local POS buffer available when the server is offline.
+          sessionError.value = 'Koneksi server tidak tersedia. Mode offline aktif; transaksi akan disimpan di buffer sampai koneksi pulih.';
+        }
       }
     }
   }
