@@ -1,6 +1,6 @@
 # Desain Offline-First POS-DMASIV
 
-Status: rancangan teknis; implementasi bertahap belum dimulai.
+Status: fondasi backend perangkat dan monitoring sudah dibuat pada branch `feature/offline-first-pos`; alur checkout offline, kuota stok, grant, IndexedDB, dan sync engine masih tahap berikutnya.
 Target: seluruh POS (toko utama dan lokasi event) dapat beroperasi saat internet terputus.
 
 ## 1. Prinsip arsitektur
@@ -126,7 +126,56 @@ Status perangkat:
 - OFFLINE_READY: offline grant, snapshot dan kuota tersedia serta valid.
 - OFFLINE_LIMITED: grant/snapshot/quota kedaluwarsa atau data tidak lengkap.
 
-## 8. Urutan implementasi
+## 8. Implementasi tahap pertama
+
+Fondasi backend pada branch `feature/offline-first-pos`:
+- Tabel `pos_devices` untuk identitas perangkat yang tidak bergantung pada akun kasir.
+- Metadata sumber transaksi pada `sales`: `source`, `pos_device_id`, dan `local_transaction_id`.
+- API registrasi/list perangkat, pencabutan perangkat, heartbeat jumlah transaksi pending, dan monitoring.
+- Kredensial perangkat acak ditampilkan satu kali saat enrollment; server hanya menyimpan SHA-256 hash dan heartbeat memerlukan kredensial tersebut.
+- Alokasi stok offline per perangkat/lokasi/produk dibuat dengan row lock dan memeriksa stok bebas setelah reserved stock serta alokasi aktif lain dikurangi.
+- Checkout online mengurangi kuota offline aktif dari stok yang dapat dijual sehingga tidak menghabiskan stok yang sudah dicadangkan untuk perangkat offline.
+- Perangkat dengan pending count terakhir lebih dari nol tidak dapat dicabut melalui endpoint biasa.
+- Dashboard monitoring menampilkan jumlah pending berdasarkan laporan terakhir perangkat. Angka ini adalah laporan terakhir, bukan pembacaan langsung dari IndexedDB; tampilkan waktu laporan agar Admin mengetahui tingkat kesegarannya.
+
+Endpoint tahap pertama (semua di balik Sanctum):
+- `GET /api/offline/devices`
+- `POST /api/offline/devices`
+- `GET /api/offline/devices/{device}/allocations`
+- `POST /api/offline/devices/{device}/allocations`
+- `PATCH /api/offline/devices/{device}/revoke`
+- `POST /api/offline/devices/{device}/heartbeat`
+- `GET /api/offline/monitoring`
+
+Tahap berikutnya menambahkan:
+- Offline grant terikat ke satu perangkat, satu akun kasir, satu lokasi, dan opsional satu event.
+- Grant maksimal berlaku 12 jam; hanya satu grant aktif per perangkat. Perangkat yang masih melaporkan transaksi pending tidak dapat menerima grant baru.
+- Bootstrap mengembalikan katalog yang hanya berisi produk dengan kuota aktif milik perangkat tersebut.
+- Endpoint sync menerima transaksi tunai saja, memvalidasi device token + grant token, memeriksa waktu transaksi terhadap masa grant, dan menggunakan idempotency key deterministik.
+- Sinkronisasi mengurangi stok fisik dan mengonsumsi kuota alokasi perangkat dalam transaksi database yang sama.
+- Retry dengan ID transaksi lokal yang sama mengembalikan penjualan yang sudah tercatat tanpa mengurangi stok dua kali.
+- Alokasi offline tetap dianggap dicadangkan setelah masa grant berakhir sampai perangkat direkonsiliasi atau dicabut secara aman. Ini mencegah stok yang masih mungkin terjual offline dilepas kembali ke penjualan online.
+- Pencabutan perangkat hanya mencabut grant. Alokasi stok yang tersisa tetap dicadangkan dan tidak dilepas otomatis.
+- Perangkat hilang dapat dicabut dengan `force_lost_device`, konfirmasi admin, dan alasan wajib. Identitas admin serta alasan disimpan pada data perangkat.
+- Sisa kuota perangkat hilang tetap menahan stok sampai Admin menjalankan rekonsiliasi kuota secara eksplisit.
+- Pelepasan kuota hanya melalui `POST /api/offline/devices/{device}/reconcile-allocations`, wajib disertai konfirmasi admin dan alasan; hasilnya dicatat di `offline_allocation_reconciliations`.
+- Sync menggunakan retry bertahap exponential backoff dengan jitter; transaksi yang perlu ditinjau tidak dihapus otomatis.
+
+Endpoint tambahan:
+- `POST /api/offline/devices/{device}/grants` (Sanctum; Owner/Admin)
+- `POST /api/offline/devices/{device}/reconcile-allocations` (Sanctum; Owner/Admin; wajib konfirmasi dan alasan)
+- `POST /api/offline/bootstrap` (Sanctum + X-POS-Device-Token)
+- `POST /api/offline/sync` (device token + offline grant token; tidak memerlukan sesi Sanctum kasir)
+
+Batasan tahap sync:
+- Pembayaran tunai saja.
+- Tanpa member/customer, redeem poin, voucher, dan promosi.
+- Transaksi tetap divalidasi ulang oleh backend.
+- ID transaksi lokal harus UUID dan tidak boleh dipakai oleh perangkat lain.
+
+Frontend IndexedDB, service worker, layar enrollment perangkat, checkout offline, antrean sync otomatis, konflik/review UI, dan penghapusan lokal 30 hari setelah sync sukses masih perlu dikerjakan. Jangan aktifkan mode offline di kasir sebelum tahap frontend dan QA selesai.
+
+## 9. Urutan implementasi
 
 1. Fondasi backend: device registry, grant, stock allocation, migrations, policies, audit.
 2. API bootstrap dan alokasi quota dengan locking dan expiry.
@@ -138,7 +187,7 @@ Status perangkat:
 8. Kas shift, rekonsiliasi cash, dan integrasi laporan.
 9. QA multi-device dan race-condition tests.
 
-## 9. Kriteria penerimaan
+## 10. Kriteria penerimaan
 
 - POS toko dan event dapat dibuka setelah app shell terpasang dan perangkat memiliki snapshot/grant valid.
 - Penjualan tunai offline tetap tersimpan setelah reload/browser restart.

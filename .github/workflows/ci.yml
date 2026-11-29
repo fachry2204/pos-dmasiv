@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest CI run for a branch/PR; older runs are cancelled automatically.
+concurrency:
+  group: pos-dmasiv-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest

@@ -1,57 +1,46 @@
 # POS-DMASIV
 
-Sistem persediaan dan Point of Sale untuk UMKM dengan satu toko utama, stok sementara per event, penjualan sales lapangan, member, promosi, dan laporan.
+POS-DMASIV adalah satu aplikasi Laravel untuk Point of Sale, inventori, pelanggan/member, promosi, event sales, dan sinkronisasi POS offline.
 
-## Teknologi
+## Arsitektur satu aplikasi
+
+Repository ini menggunakan satu root Laravel standar:
+- `app/`: controller, model, service.
+- `routes/`: web dan API.
+- `resources/`: Blade, Vue 3, CSS.
+- `database/`: migration dan seeder.
+- `public/`: entry point web, hasil build Vite, service worker.
+- `vendor/`: dependensi Composer (dibuat saat instalasi).
+
+Tidak ada aplikasi backend dan frontend terpisah. Vue 3 dibundel ke aset statis melalui Vite dan disajikan oleh Laravel. Node.js hanya diperlukan ketika build, bukan untuk menjalankan website.
+
+## Stack
 - Laravel 13 / PHP 8.3+
-- MySQL 8+
-- Vue 3 + Vite
-- Tailwind CSS
+- MySQL 8+ atau MariaDB yang kompatibel
+- Vue 3 + Vite + Tailwind CSS
 - Laravel Sanctum
-- Spatie Laravel Permission 8
-
-## Status repository
-Repository memiliki kerangka aplikasi Laravel di root (artisan, bootstrap, config, routes, public, composer.json). Source domain dan UI Vue berada di folder starter, dipetakan melalui Composer dan konfigurasi Vite. Migration, seeder role/permission, layar operasional dan feature tests juga sudah disiapkan.
-
-**Status belum production-ready.** Build frontend, migration MySQL dan feature tests sudah berhasil pada CI terbaru. Tetap jalankan QA operasional dan pengujian printer/perangkat sebelum penggunaan produksi. Desain offline-first POS terdokumentasi di [docs/OFFLINE_FIRST_POS.md](docs/OFFLINE_FIRST_POS.md); implementasi fitur offline belum dimulai.
+- Spatie Laravel Permission
 
 ## Instalasi lokal
-1. Siapkan PHP 8.3+, Composer 2, Node.js 20+ dan MySQL 8+.
-2. Clone repository lalu jalankan composer install.
-3. Salin .env.example ke .env, buat database pos_dmasiv, isi kredensial MySQL.
-4. Jalankan php artisan key:generate.
-5. Publikasikan migration Spatie: php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider" --force.
-6. Jalankan php artisan migrate --seed.
-7. Jalankan npm install, lalu npm run dev.
-8. Di terminal lain jalankan php artisan serve, buka http://127.0.0.1:8000.
+1. Siapkan PHP 8.3+, Composer 2, Node.js 20.19+ atau 22.12+, dan MySQL.
+2. Jalankan `composer install`.
+3. Salin `.env.example` menjadi `.env`, lalu isi koneksi database.
+4. Jalankan `php artisan key:generate`.
+5. Jalankan `php artisan migrate --seed`.
+6. Jalankan `npm install` lalu `npm run build`.
+7. Jalankan `php artisan serve`.
 
-### Buat akun owner pertama
-Setelah migrate dan seed, buat user owner melalui php artisan tinker:
-    $user = App\Models\User::create([
-        'name' => 'Owner',
-        'email' => 'owner@contoh.local',
-        'password' => Illuminate\Support\Facades\Hash::make('GANTI_PASSWORD_KUAT'),
-    ]);
-    $user->assignRole('Owner');
+## Deploy ke Plesk
 
-Segera ganti email dan password contoh dengan kredensial milik sendiri. Jangan commit password atau file .env.
+Panduan khusus produksi: [docs/DEPLOY_PLESK.md](docs/DEPLOY_PLESK.md).
 
-## Alur stok event
-1. Buat event; sistem menyiapkan lokasi stok event.
-2. Tugaskan event manager dan sales.
-3. Transfer stok mengurangi gudang saat dikirim.
-4. Penerimaan mengisi stok event setelah barang benar-benar diterima.
-5. POS event memotong stok event dan mencatat sales.
-6. Penutupan mencatat stok fisik, retur layak jual, rusak dan hilang.
-7. Setelah approval, hanya retur layak jual yang menambah gudang utama.
+Domain target: **https://pos.masivers.id**. Plesk harus mengarahkan document root ke folder `public/`, bukan root repository. Konfigurasikan PHP 8.3+, MySQL, APP_KEY dan environment production sebelum membuka website untuk umum.
 
 ## Pengujian
-Jalankan php artisan test dan npm run build. Gunakan database testing terpisah. Ikuti docs/QA_CHECKLIST.md sebelum produksi.
+- `php artisan test`
+- `npm run build`
 
-## Batasan yang masih dikerjakan
-- Implementasi offline-first POS dan sinkronisasi multi-device (rancangan tersedia di docs/OFFLINE_FIRST_POS.md).
-- Integrasi printer thermal langsung, auto-cut, dan cash drawer.
-- Pembelian supplier end-to-end.
-- Refund/void dengan approval.
-- Kas shift, biaya operasional, laporan laba-rugi final.
-- Feature tests lengkap untuk seluruh role, promosi, loyalty points, closing event dan race condition.
+Jangan deploy ke produksi sebelum CI lulus dan checklist QA diselesaikan.
+
+## Offline POS
+Rancangan dan status implementasi: [docs/OFFLINE_FIRST_POS.md](docs/OFFLINE_FIRST_POS.md). Fitur offline tetap harus diuji pada beberapa perangkat fisik sebelum digunakan untuk transaksi produksi.

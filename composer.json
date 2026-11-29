@@ -2,7 +2,7 @@
   "$schema": "https://getcomposer.org/schema.json",
   "name": "fachry2204/pos-dmasiv",
   "type": "project",
-  "description": "POS, inventory, membership and event sales management for UMKM.",
+  "description": "POS-DMASIV - Point of Sale, inventory, membership and event sales.",
   "keywords": ["laravel", "pos", "inventory", "umkm", "event"],
   "license": "proprietary",
   "require": {
@@ -18,13 +18,13 @@
   },
   "autoload": {
     "psr-4": {
-      "App\\": "starter/app/",
-      "Database\\Seeders\\": "starter/database/seeders/"
+      "App\\": "app/",
+      "Database\\Seeders\\": "database/seeders/"
     }
   },
   "autoload-dev": {
     "psr-4": {
-      "Tests\\": "starter/tests/"
+      "Tests\\": "tests/"
     }
   },
   "scripts": {
@@ -35,19 +35,8 @@
     "post-update-cmd": [
       "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
     ],
-    "post-root-package-install": [
-      "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
-    ],
     "post-create-project-cmd": [
       "@php artisan key:generate --ansi"
-    ],
-    "setup": [
-      "composer install",
-      "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
-      "@php artisan key:generate --ansi",
-      "@php artisan migrate --seed --ansi",
-      "npm install",
-      "npm run build"
     ],
     "test": [
       "@php artisan config:clear --ansi",
