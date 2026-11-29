@@ -215,6 +215,10 @@ async function checkout() {
     if (offlineMode.value) {
       offlineMode.value = false;
       await loadBase();
+      if (offlineMode.value) {
+        await checkoutOffline();
+        return;
+      }
     }
 
     const amount = paymentMethod.value === 'cash' ? Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value) : totalEstimate.value;
