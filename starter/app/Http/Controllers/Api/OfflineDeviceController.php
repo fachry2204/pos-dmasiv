@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\PosDevice;
+use App\Models\OfflineStockAllocation;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,6 +92,74 @@ final class OfflineDeviceController
             'pending_transactions_count' => $device->pending_transactions_count,
             'reported_at' => $device->last_pending_report_at,
         ]);
+    }
+
+    public function allocations(Request $request, PosDevice $device): JsonResponse
+    {
+        $this->authorizeManagement($request);
+
+        return response()->json([
+            'data' => OfflineStockAllocation::query()
+                ->with(['location:id,name,type', 'product:id,sku,name'])
+                ->where('pos_device_id', $device->id)
+                ->orderByDesc('created_at')
+                ->get(),
+        ]);
+    }
+
+    public function allocate(Request $request, PosDevice $device): JsonResponse
+    {
+        $this->authorizeManagement($request);
+        abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
+
+        $data = $request->validate([
+            'location_id' => ['required', 'integer', 'exists:locations,id'],
+            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'expires_at' => ['required', 'date', 'after:now'],
+        ]);
+
+        $allocation = DB::transaction(function () use ($data, $device, $request): OfflineStockAllocation {
+            $location = DB::table('locations')->where('id', $data['location_id'])
+                ->where('is_active', true)->lockForUpdate()->first();
+            abort_unless($location, 422, 'Lokasi tidak aktif atau tidak ditemukan.');
+
+            $product = DB::table('products')->where('id', $data['product_id'])
+                ->where('is_active', true)->lockForUpdate()->first();
+            abort_unless($product, 422, 'Produk tidak aktif atau tidak ditemukan.');
+
+            $balance = DB::table('stock_balances')
+                ->where('location_id', $location->id)
+                ->where('product_id', $product->id)
+                ->lockForUpdate()->first();
+            abort_unless($balance, 422, 'Saldo stok produk belum tersedia di lokasi ini.');
+
+            $allocated = (int) DB::table('offline_stock_allocations')
+                ->where('location_id', $location->id)
+                ->where('product_id', $product->id)
+                ->where('status', 'active')
+                ->where('expires_at', '>', now())
+                ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
+                ->value('remaining');
+
+            $available = (int) $balance->quantity - (int) $balance->reserved_quantity - $allocated;
+            if ((int) $data['quantity'] > $available) {
+                abort(422, 'Kuota offline melebihi stok bebas. Stok bebas saat ini: '.max(0, $available).'.');
+            }
+
+            return OfflineStockAllocation::query()->create([
+                'pos_device_id' => $device->id,
+                'location_id' => $location->id,
+                'product_id' => $product->id,
+                'allocated_quantity' => $data['quantity'],
+                'consumed_quantity' => 0,
+                'status' => 'active',
+                'expires_at' => $data['expires_at'],
+                'created_by' => $request->user()->id,
+            ]);
+        });
+
+        return response()->json($allocation->load(['location:id,name,type', 'product:id,sku,name']), 201);
     }
 
     public function monitoring(Request $request): JsonResponse
