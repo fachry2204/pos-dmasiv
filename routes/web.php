@@ -1,3 +1,5 @@
 <?php
 
-require base_path('starter/routes/web.php');
+use Illuminate\Support\Facades\Route;
+
+Route::view('/{any?}', 'app')->where('any', '.*');
