@@ -267,7 +267,8 @@ function printStoredOfflineReceipt(row) {
 function printOfflineReceipt() {
   if (!offlineReceipt.value) return;
   const receipt = offlineReceipt.value;
-  const rows = receipt.lines.map(line => `<tr><td>${line.name} × ${line.quantity}</td><td style="text-align:right">${money(line.total)}</td></tr>`).join('');
+  const escapeHtml = value => String(value ?? '').replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[char]));
+  const rows = receipt.lines.map(line => `<tr><td>${escapeHtml(line.name)} × ${line.quantity}</td><td style="text-align:right">${money(line.total)}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Struk Offline ${receipt.receipt_code}</title><style>body{font:12px monospace;width:280px;margin:12px auto;color:#111}h2,p{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse;margin:12px 0}td{padding:4px 0;border-bottom:1px dashed #aaa}.total{font-weight:bold;border-top:1px solid #111;padding-top:8px}.notice{border:1px dashed #111;padding:6px;text-align:center;margin-top:12px}</style></head><body><h2>POS-DMASIV</h2><p>STRUK PENJUALAN</p><p>${receipt.created_at}</p><p>${receipt.receipt_code}</p><table>${rows}</table><p class="total">TOTAL: ${money(receipt.grand_total)}</p><p>TUNAI: ${money(receipt.paid_amount)}</p><p>KEMBALI: ${money(receipt.change_amount)}</p><div class="notice">OFFLINE — BELUM TERSINKRONISASI</div><p>Simpan struk ini sampai transaksi tersinkronisasi.</p></body></html>`;
   const printWindow = window.open('', '_blank', 'width=360,height=640');
   if (!printWindow) { error.value = 'Izinkan pop-up browser untuk mencetak struk offline.'; return; }
