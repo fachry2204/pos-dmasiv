@@ -1,45 +1,57 @@
 # POS-DMASIV
 
-POS-DMASIV adalah fondasi sistem manajemen stok dan Point of Sale untuk satu toko utama dengan lokasi stok sementara per event. Sistem mencakup penjualan toko, penjualan sales lapangan, transfer dan retur stok, pelanggan/member, promosi, dan laporan.
+Sistem persediaan dan Point of Sale untuk UMKM dengan satu toko utama, stok sementara per event, penjualan sales lapangan, member, promosi, dan laporan.
 
-## Stack target
-- Laravel 13 dengan PHP 8.3+
+## Teknologi
+- Laravel 13 / PHP 8.3+
 - MySQL 8+
 - Vue 3 + Vite
 - Tailwind CSS
 - Laravel Sanctum
-- Spatie Laravel Permission
+- Spatie Laravel Permission 8
 
-## Isi repository
-Source overlay aplikasi berada di folder **`starter/`**:
-- `starter/app` — model, controller API, service inventory, transfer, checkout, dan penutupan event.
-- `starter/database` — migration dan seeder.
-- `starter/resources` — Vue screens, routing, API client, CSS, dan cetak struk.
-- `starter/routes` — API dan SPA web route.
-- `starter/tests` — feature tests.
-- `starter/docs` — setup, arsitektur, workflow, QA dan peta layar.
+## Status repository
+Repository memiliki kerangka aplikasi Laravel di root (artisan, bootstrap, config, routes, public, composer.json). Source domain dan UI Vue berada di folder starter, dipetakan melalui Composer dan konfigurasi Vite. Migration, seeder role/permission, layar operasional dan feature tests juga sudah disiapkan.
 
-**Penting:** folder `starter/` adalah overlay, bukan skeleton Laravel lengkap. Repository ini belum siap dijalankan langsung dari root. Framework bootstrap seperti `artisan`, `composer.json`, `bootstrap/`, `config/`, dan `vendor/` dibuat melalui Composer/Artisan, lalu isi `starter/` digabungkan ke project Laravel 13. Ikuti [panduan setup](starter/docs/dependencies-and-setup.md).
+**Status belum production-ready.** Composer install, build Vite, migration MySQL dan feature tests belum berhasil dijalankan dari lingkungan pengerjaan karena koneksi ke registry/GitHub tidak tersedia. Jalankan setup dan QA pada komputer development sebelum penggunaan operasional.
+
+## Instalasi lokal
+1. Siapkan PHP 8.3+, Composer 2, Node.js 20+ dan MySQL 8+.
+2. Clone repository lalu jalankan composer install.
+3. Salin .env.example ke .env, buat database pos_dmasiv, isi kredensial MySQL.
+4. Jalankan php artisan key:generate.
+5. Publikasikan migration Spatie: php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider" --force.
+6. Jalankan php artisan migrate --seed.
+7. Jalankan npm install, lalu npm run dev.
+8. Di terminal lain jalankan php artisan serve, buka http://127.0.0.1:8000.
+
+### Buat akun owner pertama
+Setelah migrate dan seed, buat user owner melalui php artisan tinker:
+    $user = App\Models\User::create([
+        'name' => 'Owner',
+        'email' => 'owner@contoh.local',
+        'password' => Illuminate\Support\Facades\Hash::make('GANTI_PASSWORD_KUAT'),
+    ]);
+    $user->assignRole('Owner');
+
+Segera ganti email dan password contoh dengan kredensial milik sendiri. Jangan commit password atau file .env.
 
 ## Alur stok event
-1. Barang disiapkan di gudang utama.
-2. Admin membuat event dan menugaskan manager/sales.
-3. Transfer mengurangi stok gudang saat dikirim.
-4. Stok event bertambah setelah penerima mengonfirmasi barang.
+1. Buat event; sistem menyiapkan lokasi stok event.
+2. Tugaskan event manager dan sales.
+3. Transfer stok mengurangi gudang saat dikirim.
+4. Penerimaan mengisi stok event setelah barang benar-benar diterima.
 5. POS event memotong stok event dan mencatat sales.
-6. Penutupan event mencatat stok fisik, retur layak jual, rusak, dan hilang.
-7. Setelah persetujuan, barang layak jual kembali ke gudang utama.
+6. Penutupan mencatat stok fisik, retur layak jual, rusak dan hilang.
+7. Setelah approval, hanya retur layak jual yang menambah gudang utama.
 
-## Modul yang sudah ada pada overlay
-- Dashboard dan riwayat transaksi
-- POS kasir toko dan POS event
-- Produk, kategori, stok, mutasi, penyesuaian, dan transfer
-- Manajemen event dan penugasan sales
-- Rekonsiliasi/tutup event dan persetujuan retur
-- Pelanggan, tier member, diskon, poin, promosi, dan voucher
-- Pratinjau/cetak struk thermal 58 mm dan 80 mm melalui browser print
+## Pengujian
+Jalankan php artisan test dan npm run build. Gunakan database testing terpisah. Ikuti docs/QA_CHECKLIST.md sebelum produksi.
 
-## Status pengembangan
-Ini masih fondasi pengembangan. Build Vite dan integrasi MySQL belum diverifikasi dalam lingkungan Laravel lengkap. Offline POS, pembelian supplier end-to-end, refund/void, kas shift, direct printer, dan laporan laba-rugi final masih perlu pengembangan dan pengujian.
-
-Jangan gunakan data produksi sebelum migration, feature tests, kontrol akses, transaksi multi-kasir, alur retur, dan cetak printer diuji pada lingkungan staging.
+## Batasan yang masih dikerjakan
+- Offline POS dan sinkronisasi multi-device.
+- Integrasi printer thermal langsung, auto-cut, dan cash drawer.
+- Pembelian supplier end-to-end.
+- Refund/void dengan approval.
+- Kas shift, biaya operasional, laporan laba-rugi final.
+- Feature tests lengkap untuk seluruh role, promosi, loyalty points, closing event dan race condition.
