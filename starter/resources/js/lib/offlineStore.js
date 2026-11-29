@@ -126,13 +126,22 @@ export async function createOfflineTransaction({ items, payments, channel, event
         product.offline_quantity = Number(product.offline_quantity) - Number(line.quantity);
       }
 
-      const subtotal = items.reduce((sum, line) => {
+      const lines = items.map(line => {
         const product = catalog.get(Number(line.product_id));
         const unitPrice = channel === 'event' && product.event_price !== null
           ? Number(product.event_price)
           : Number(product.selling_price);
-        return sum + unitPrice * Number(line.quantity);
-      }, 0);
+        return {
+          product_id: Number(line.product_id),
+          name: product.name,
+          sku: product.sku,
+          unit: product.unit,
+          quantity: Number(line.quantity),
+          unit_price: unitPrice,
+          line_total: unitPrice * Number(line.quantity),
+        };
+      });
+      const subtotal = lines.reduce((sum, line) => sum + line.line_total, 0);
       const paid = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
 
       record = {
@@ -144,6 +153,7 @@ export async function createOfflineTransaction({ items, payments, channel, event
         channel,
         event_id: eventId,
         items: items.map(line => ({ product_id: Number(line.product_id), quantity: Number(line.quantity) })),
+        lines,
         payments: payments.map(payment => ({ method: 'cash', amount: Number(payment.amount) })),
         subtotal,
         grand_total: subtotal,
