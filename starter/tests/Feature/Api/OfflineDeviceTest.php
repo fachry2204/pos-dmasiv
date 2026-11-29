@@ -33,17 +33,19 @@ final class OfflineDeviceTest extends TestCase
     {
         $uuid = (string) Str::uuid();
 
-        $this->postJson('/api/offline/devices', [
+        $registration = $this->postJson('/api/offline/devices', [
             'uuid' => $uuid,
             'name' => 'Kasir Utama',
             'platform' => 'Windows 11 / Chrome',
-        ])->assertCreated()->assertJsonPath('uuid', $uuid);
+        ])->assertCreated()->assertJsonPath('device.uuid', $uuid);
 
+        $deviceToken = $registration->json('device_token');
         $device = PosDevice::query()->where('uuid', $uuid)->firstOrFail();
 
-        $this->postJson('/api/offline/devices/'.$device->id.'/heartbeat', [
-            'pending_transactions_count' => 3,
-        ])->assertOk()->assertJsonPath('pending_transactions_count', 3);
+        $this->withHeader('X-POS-Device-Token', $deviceToken)
+            ->postJson('/api/offline/devices/'.$device->id.'/heartbeat', [
+                'pending_transactions_count' => 3,
+            ])->assertOk()->assertJsonPath('pending_transactions_count', 3);
 
         $this->getJson('/api/offline/monitoring')
             ->assertOk()
@@ -56,6 +58,7 @@ final class OfflineDeviceTest extends TestCase
     {
         $device = PosDevice::query()->create([
             'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', Str::random(64)),
             'name' => 'Laptop Event',
             'registered_by' => $this->owner->id,
             'pending_transactions_count' => 2,
@@ -72,6 +75,7 @@ final class OfflineDeviceTest extends TestCase
     {
         $device = PosDevice::query()->create([
             'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', Str::random(64)),
             'name' => 'Kasir Cadangan',
             'registered_by' => $this->owner->id,
             'pending_transactions_count' => 0,
