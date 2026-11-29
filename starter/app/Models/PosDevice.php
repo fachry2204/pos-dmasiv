@@ -12,7 +12,7 @@ final class PosDevice extends Model
 
     protected $fillable = [
         'uuid', 'device_token_hash', 'name', 'platform', 'registered_by', 'pending_transactions_count',
-        'last_pending_report_at', 'last_seen_at', 'last_sync_at', 'revoked_at',
+        'last_pending_report_at', 'last_seen_at', 'last_sync_at', 'revoked_at', 'revoked_by', 'revocation_reason',
     ];
 
     protected function casts(): array
