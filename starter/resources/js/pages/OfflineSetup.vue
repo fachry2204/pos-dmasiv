@@ -28,6 +28,7 @@ const grant = ref({
   location_id: '',
   event_id: '',
   expires_at: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+  confirm_no_pending_transactions: false,
 });
 
 const selectedDevice = computed(() => devices.value.find(device => String(device.id) === String(selectedDeviceId.value)));
@@ -124,6 +125,7 @@ async function issueOfflineGrant() {
       location_id: Number(grant.value.location_id),
       event_id: grant.value.event_id ? Number(grant.value.event_id) : null,
       expires_at: grant.value.expires_at,
+      confirm_no_pending_transactions: grant.value.confirm_no_pending_transactions,
     };
     const { data } = await api.post('/offline/devices/'+selectedDeviceId.value+'/grants', payload);
     const isThisBrowserDevice = localCredentials.value?.device_id === Number(selectedDeviceId.value);
@@ -194,7 +196,7 @@ onMounted(loadData);
       <label>Lokasi<select v-model="grant.location_id"><option value="">Pilih lokasi</option><option v-for="location in locations" :key="location.id" :value="String(location.id)">{{ location.name }}</option></select></label>
       <label>Event (opsional)<select v-model="grant.event_id"><option value="">POS toko utama</option><option v-for="event in events.filter(item => item.status === 'active')" :key="event.id" :value="String(event.id)">{{ event.name }}</option></select></label>
       <label>Masa berlaku grant<input :value="toLocalInput(grant.expires_at)" type="datetime-local" @input="grant.expires_at = new Date($event.target.value).toISOString()"></label>
-      <div class="form-actions"><button class="btn btn-primary" :disabled="saving || !selectedDeviceId" @click="issueOfflineGrant">Terbitkan grant & bootstrap</button></div>
+      <label class="offline-confirm"><input v-model="grant.confirm_no_pending_transactions" type="checkbox"> Saya memastikan perangkat tidak memiliki transaksi offline yang belum disinkronisasi.</label><div class="form-actions"><button class="btn btn-primary" :disabled="saving || !selectedDeviceId || !grant.confirm_no_pending_transactions" @click="issueOfflineGrant">Terbitkan grant & bootstrap</button></div>
     </div>
     <p class="checkout-note">Untuk grant event, pilih lokasi event yang sesuai dan pastikan kasir sudah ditugaskan pada event tersebut.</p>
   </section>
