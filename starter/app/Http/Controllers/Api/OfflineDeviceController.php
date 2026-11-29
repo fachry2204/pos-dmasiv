@@ -313,6 +313,49 @@ final class OfflineDeviceController
         ]);
     }
 
+    public function reconcileAllocations(Request $request, PosDevice $device): JsonResponse
+    {
+        $this->authorizeManagement($request);
+
+        $data = $request->validate([
+            'confirm_pending_transactions_reconciled' => ['required', 'accepted'],
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+        ]);
+
+        $result = DB::transaction(function () use ($device, $request, $data): array {
+            $lockedDevice = PosDevice::query()->whereKey($device->id)->lockForUpdate()->firstOrFail();
+            abort_if($lockedDevice->pending_transactions_count > 0, 409, 'Perangkat masih melaporkan transaksi pending. Sinkronkan atau rekonsiliasi transaksi terlebih dahulu.');
+
+            $allocations = OfflineStockAllocation::query()
+                ->where('pos_device_id', $lockedDevice->id)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->get();
+
+            $releasedQuantity = $allocations->sum(fn ($allocation) => max(0, (int) $allocation->allocated_quantity - (int) $allocation->consumed_quantity));
+            if ($allocations->isNotEmpty()) {
+                OfflineStockAllocation::query()->whereIn('id', $allocations->pluck('id'))->update(['status' => 'released']);
+            }
+
+            DB::table('offline_allocation_reconciliations')->insert([
+                'pos_device_id' => $lockedDevice->id,
+                'performed_by' => $request->user()->id,
+                'reason' => $data['reason'],
+                'released_quantity' => $releasedQuantity,
+                'reconciled_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return ['released_quantity' => $releasedQuantity, 'allocations_reconciled' => $allocations->count()];
+        });
+
+        return response()->json([
+            'message' => 'Rekonsiliasi kuota offline berhasil dicatat. Sisa kuota yang tidak terpakai telah dikembalikan ke stok bebas.',
+            ...$result,
+        ]);
+    }
+
     public function monitoring(Request $request): JsonResponse
     {
         $this->authorizeManagement($request);
