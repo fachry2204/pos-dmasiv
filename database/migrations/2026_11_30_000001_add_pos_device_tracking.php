@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('pos_devices', function (Blueprint $table): void {
             $table->id();
             $table->uuid('uuid')->unique();
+            $table->string('device_token_hash', 64);
             $table->string('name', 120);
             $table->string('platform', 80)->nullable();
             $table->foreignId('registered_by')->nullable()->constrained('users')->nullOnDelete();
