@@ -54,7 +54,13 @@ export async function setSetting(key, value) {
 }
 
 export async function saveOfflineCredentials(credentials) {
-  return setSetting('credentials', credentials);
+  await setSetting('credentials', credentials);
+  if (credentials?.grant_token) await setSetting('offline_session_disabled', false);
+  return credentials;
+}
+
+export async function disableOfflineSession() {
+  return setSetting('offline_session_disabled', true);
 }
 
 export async function getOfflineCredentials() {
@@ -70,10 +76,12 @@ export async function getOfflineBootstrap() {
 }
 
 export async function getOfflineSession() {
-  const [credentials, bootstrap] = await Promise.all([
+  const [credentials, bootstrap, disabled] = await Promise.all([
     getOfflineCredentials(),
     getOfflineBootstrap(),
+    getSetting('offline_session_disabled'),
   ]);
+  if (disabled === true) return null;
 
   if (!credentials?.device_uuid || !credentials?.device_token || !credentials?.grant_token || !bootstrap?.grant) {
     return null;
