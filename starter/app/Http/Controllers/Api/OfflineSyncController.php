@@ -45,8 +45,12 @@ final class OfflineSyncController
             ->with('event')
             ->firstOrFail();
 
-        $localCreatedAt = now()->parse($data['local_created_at']);
-        if ($localCreatedAt->lt($grant->issued_at) || $localCreatedAt->gt($grant->expires_at) || $localCreatedAt->gt(now()->addMinutes(5))) {
+        // Compare absolute instants, not timezone-formatted Eloquent casts. MySQL
+        // TIMESTAMP values are stored in UTC while local POS clocks include offsets.
+        $localCreatedAt = \Illuminate\Support\Carbon::parse($data['local_created_at'])->utc();
+        $grantIssuedAt = \Illuminate\Support\Carbon::parse($grant->getRawOriginal('issued_at'), 'UTC');
+        $grantExpiresAt = \Illuminate\Support\Carbon::parse($grant->getRawOriginal('expires_at'), 'UTC');
+        if ($localCreatedAt->lt($grantIssuedAt) || $localCreatedAt->gt($grantExpiresAt) || $localCreatedAt->gt(now('UTC')->addMinutes(5))) {
             throw ValidationException::withMessages([
                 'local_created_at' => 'Waktu transaksi berada di luar masa berlaku offline grant.',
             ]);
