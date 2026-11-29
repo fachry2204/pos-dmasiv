@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class PosDevice extends Model
 {
+    protected $hidden = ['device_token_hash'];
+
     protected $fillable = [
-        'uuid', 'name', 'platform', 'registered_by', 'pending_transactions_count',
+        'uuid', 'device_token_hash', 'name', 'platform', 'registered_by', 'pending_transactions_count',
         'last_pending_report_at', 'last_seen_at', 'last_sync_at', 'revoked_at',
     ];
 
