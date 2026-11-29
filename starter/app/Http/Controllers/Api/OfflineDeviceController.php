@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Models\PosDevice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 final class OfflineDeviceController
 {
@@ -63,6 +62,7 @@ final class OfflineDeviceController
 
     public function heartbeat(Request $request, PosDevice $device): JsonResponse
     {
+        abort_unless($request->user()->can('pos.store') || $request->user()->can('pos.event') || $request->user()->can('inventory.manage'), 403);
         abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
 
         $data = $request->validate([
