@@ -103,6 +103,7 @@ final class OfflineDeviceTest extends TestCase
         ]);
 
         $grantResponse = $this->postJson('/api/offline/devices/'.$device->id.'/grants', [
+            'confirm_no_pending_transactions' => true,
             'user_id' => $this->owner->id,
             'location_id' => $location->id,
             'expires_at' => now()->addHours(6)->toISOString(),
@@ -249,7 +250,7 @@ final class OfflineDeviceTest extends TestCase
             'last_pending_report_at' => now(),
         ]);
 
-        $this->patchJson('/api/offline/devices/'.$device->id.'/revoke')
+        $this->patchJson('/api/offline/devices/'.$device->id.'/revoke', ['confirm_no_pending_transactions' => true])
             ->assertOk()
             ->assertJsonPath('device.id', $device->id);
 
