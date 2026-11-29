@@ -10,6 +10,13 @@ export const permissions = ref([]);
 export const roles = ref([]);
 export const isAuthenticated = ref(Boolean(localStorage.getItem('pos_dmasiv_token')));
 
+export function activateOfflineSession(user, grantPermissions = []) {
+  currentUser.value = user || currentUser.value;
+  permissions.value = grantPermissions;
+  roles.value = ['Kasir Offline'];
+  isAuthenticated.value = Boolean(currentUser.value);
+}
+
 export function clearSession() {
   localStorage.removeItem('pos_dmasiv_token');
   localStorage.removeItem('pos_dmasiv_user');
@@ -41,6 +48,6 @@ export async function hydrateSession() {
 }
 
 export async function logout() {
-  try { await api.post('/logout'); } catch { /* Clear local authentication even if the server is unreachable. */ }
+  try { await api.post('/logout'); } catch { /* Preserve pending offline sales if the server is unreachable. */ }
   clearSession();
 }
