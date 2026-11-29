@@ -147,7 +147,28 @@ Endpoint tahap pertama (semua di balik Sanctum):
 - `POST /api/offline/devices/{device}/heartbeat`
 - `GET /api/offline/monitoring`
 
-Tahap ini belum mengaktifkan transaksi offline. Alokasi kuota server dan perlindungan stok checkout online sudah tersedia, tetapi konsumsi kuota saat sync, grant offline, IndexedDB, checkout offline, dan rekonsiliasi konflik belum selesai. Jangan mengaktifkan mode offline pada kasir sebelum seluruh alur tersebut selesai.
+Tahap berikutnya menambahkan:
+- Offline grant terikat ke satu perangkat, satu akun kasir, satu lokasi, dan opsional satu event.
+- Grant maksimal berlaku 12 jam; hanya satu grant aktif per perangkat. Perangkat yang masih melaporkan transaksi pending tidak dapat menerima grant baru.
+- Bootstrap mengembalikan katalog yang hanya berisi produk dengan kuota aktif milik perangkat tersebut.
+- Endpoint sync menerima transaksi tunai saja, memvalidasi device token + grant token, memeriksa waktu transaksi terhadap masa grant, dan menggunakan idempotency key deterministik.
+- Sinkronisasi mengurangi stok fisik dan mengonsumsi kuota alokasi perangkat dalam transaksi database yang sama.
+- Retry dengan ID transaksi lokal yang sama mengembalikan penjualan yang sudah tercatat tanpa mengurangi stok dua kali.
+- Alokasi offline tetap dianggap dicadangkan setelah masa grant berakhir sampai perangkat direkonsiliasi atau dicabut secara aman. Ini mencegah stok yang masih mungkin terjual offline dilepas kembali ke penjualan online.
+- Pencabutan perangkat mencabut grant dan melepas alokasi setelah pending count terakhir nol.
+
+Endpoint tambahan:
+- `POST /api/offline/devices/{device}/grants` (Sanctum; Owner/Admin)
+- `POST /api/offline/bootstrap` (Sanctum + X-POS-Device-Token)
+- `POST /api/offline/sync` (device token + offline grant token; tidak memerlukan sesi Sanctum kasir)
+
+Batasan tahap sync:
+- Pembayaran tunai saja.
+- Tanpa member/customer, redeem poin, voucher, dan promosi.
+- Transaksi tetap divalidasi ulang oleh backend.
+- ID transaksi lokal harus UUID dan tidak boleh dipakai oleh perangkat lain.
+
+Frontend IndexedDB, service worker, layar enrollment perangkat, checkout offline, antrean sync otomatis, konflik/review UI, dan penghapusan lokal 30 hari setelah sync sukses masih perlu dikerjakan. Jangan aktifkan mode offline di kasir sebelum tahap frontend dan QA selesai.
 
 ## 9. Urutan implementasi
 
