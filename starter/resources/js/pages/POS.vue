@@ -67,6 +67,12 @@ async function loadOfflineBase() {
     is_active: true,
     category: null,
   }));
+  const offlineProducts = new Map(products.value.map(product => [Number(product.id), product]));
+  cart.value = cart.value.map(line => {
+    const product = offlineProducts.get(Number(line.product.id));
+    if (!product) return null;
+    return { product, quantity: Math.min(Number(line.quantity), Number(product.offline_quantity)) };
+  }).filter(line => line && line.quantity > 0);
   customers.value = [];
   locations.value = [bootstrap.grant.location];
   events.value = bootstrap.grant.event ? [bootstrap.grant.event] : [];
