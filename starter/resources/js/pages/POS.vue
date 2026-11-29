@@ -181,12 +181,7 @@ async function checkoutOffline() {
   });
   offlineReceipt.value = {
     ...record,
-    lines: cart.value.map(line => ({
-      name: line.product.name,
-      quantity: line.quantity,
-      unit_price: productPrice(line.product),
-      total: productPrice(line.product) * line.quantity,
-    })),
+    lines: (record.lines || []).map(line => ({ ...line, total: line.line_total })),
   };
   success.value = {
     id: record.local_transaction_id,
