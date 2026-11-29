@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\PosDevice;
+use Illuminate\Support\Str;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -35,13 +36,18 @@ final class OfflineDeviceController
             'platform' => ['nullable', 'string', 'max:80'],
         ]);
 
+        $deviceToken = Str::random(64);
         $device = PosDevice::query()->create([
             ...$data,
+            'device_token_hash' => hash('sha256', $deviceToken),
             'registered_by' => $request->user()->id,
             'last_seen_at' => now(),
         ]);
 
-        return response()->json($device->load('registrant:id,name'), 201);
+        return response()->json([
+            'device' => $device->load('registrant:id,name'),
+            'device_token' => $deviceToken,
+        ], 201);
     }
 
     public function revoke(Request $request, PosDevice $device): JsonResponse
