@@ -57,6 +57,72 @@ final class OfflineDeviceTest extends TestCase
             ->assertJsonPath('summary.pending_transactions_last_reported', 3);
     }
 
+    public function test_owner_can_issue_device_bound_offline_grant_and_bootstrap_only_allocated_catalog(): void
+    {
+        $deviceToken = Str::random(64);
+        $device = PosDevice::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', $deviceToken),
+            'name' => 'Kasir Offline Bootstrap',
+            'registered_by' => $this->owner->id,
+        ]);
+        $location = Location::query()->create([
+            'code' => 'STORE-GRANT-TEST',
+            'name' => 'Gudang Grant Test',
+            'type' => 'main_store',
+            'is_active' => true,
+        ]);
+        $product = Product::query()->create([
+            'sku' => 'OFFLINE-GRANT-001',
+            'name' => 'Produk Grant',
+            'unit' => 'pcs',
+            'cost_price' => 1000,
+            'selling_price' => 2000,
+            'low_stock_threshold' => 1,
+            'is_active' => true,
+        ]);
+        DB::table('stock_balances')->insert([
+            'product_id' => $product->id,
+            'location_id' => $location->id,
+            'quantity' => 10,
+            'reserved_quantity' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('offline_stock_allocations')->insert([
+            'pos_device_id' => $device->id,
+            'location_id' => $location->id,
+            'product_id' => $product->id,
+            'allocated_quantity' => 6,
+            'consumed_quantity' => 0,
+            'status' => 'active',
+            'expires_at' => now()->addHours(12),
+            'created_by' => $this->owner->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $grantResponse = $this->postJson('/api/offline/devices/'.$device->id.'/grants', [
+            'user_id' => $this->owner->id,
+            'location_id' => $location->id,
+            'expires_at' => now()->addHours(6)->toISOString(),
+        ])->assertCreated()->assertJsonPath('offline_payment_methods.0', 'cash');
+
+        $grantToken = $grantResponse->json('grant_token');
+        $this->assertNotEmpty($grantToken);
+
+        $this->withHeader('X-POS-Device-Token', $deviceToken)
+            ->postJson('/api/offline/bootstrap', [
+                'device_uuid' => $device->uuid,
+                'grant_token' => $grantToken,
+            ])
+            ->assertOk()
+            ->assertJsonPath('grant.location.id', $location->id)
+            ->assertJsonPath('catalog.0.id', $product->id)
+            ->assertJsonPath('catalog.0.offline_quantity', 6)
+            ->assertJsonPath('offline_payment_methods.0', 'cash');
+    }
+
     public function test_offline_stock_quota_cannot_exceed_free_stock_at_a_location(): void
     {
         $device = PosDevice::query()->create([
