@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\PosDevice;
 use App\Models\OfflineStockAllocation;
+use App\Models\OfflineGrant;
+use App\Models\Event;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Http\JsonResponse;
@@ -160,6 +163,142 @@ final class OfflineDeviceController
         });
 
         return response()->json($allocation->load(['location:id,name,type', 'product:id,sku,name']), 201);
+    }
+
+
+    public function issueGrant(Request $request, PosDevice $device): JsonResponse
+    {
+        $this->authorizeManagement($request);
+        abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
+
+        $data = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'location_id' => ['required', 'integer', 'exists:locations,id'],
+            'event_id' => ['nullable', 'integer', 'exists:events,id'],
+            'expires_at' => ['required', 'date', 'after:now'],
+        ]);
+
+        $expiresAt = now()->parse($data['expires_at']);
+        abort_if($expiresAt->gt(now()->addHours(12)), 422, 'Masa offline grant maksimal 12 jam.');
+
+        $user = User::query()->findOrFail($data['user_id']);
+        $location = DB::table('locations')->where('id', $data['location_id'])->where('is_active', true)->first();
+        abort_unless($location, 422, 'Lokasi tidak aktif atau tidak ditemukan.');
+
+        $event = null;
+        if ($data['event_id']) {
+            $event = Event::query()->whereKey($data['event_id'])->where('status', 'active')->first();
+            abort_unless($event && (int) $event->location_id === (int) $location->id, 422, 'Event tidak aktif atau lokasi tidak sesuai.');
+            abort_unless($user->can('pos.event') && DB::table('event_assignments')->where('event_id', $event->id)->where('user_id', $user->id)->exists(), 403, 'Kasir tidak ditugaskan pada event ini.');
+        } else {
+            abort_unless($location->type === 'main_store' && $user->can('pos.store'), 403, 'Kasir tidak memiliki akses POS toko utama.');
+        }
+
+        $allocations = OfflineStockAllocation::query()
+            ->where('pos_device_id', $device->id)
+            ->where('location_id', $location->id)
+            ->where('status', 'active')
+            ->where('expires_at', '>=', $expiresAt)
+            ->whereRaw('allocated_quantity > consumed_quantity')
+            ->get();
+
+        abort_if($allocations->isEmpty(), 422, 'Belum ada kuota stok aktif yang mencakup masa berlaku grant ini.');
+        abort_if(
+            OfflineStockAllocation::query()->where('pos_device_id', $device->id)
+                ->where('location_id', $location->id)->where('status', 'active')
+                ->where('expires_at', '<', $expiresAt)->exists(),
+            422,
+            'Ada alokasi stok yang berakhir sebelum grant. Perpanjang atau sesuaikan alokasi terlebih dahulu.'
+        );
+
+        $token = Str::random(80);
+        $grant = DB::transaction(function () use ($device, $user, $location, $event, $expiresAt, $token, $request): OfflineGrant {
+            OfflineGrant::query()->where('pos_device_id', $device->id)
+                ->where('user_id', $user->id)->whereNull('revoked_at')
+                ->where('expires_at', '>', now())->update(['revoked_at' => now()]);
+
+            return OfflineGrant::query()->create([
+                'uuid' => (string) Str::uuid(),
+                'pos_device_id' => $device->id,
+                'user_id' => $user->id,
+                'location_id' => $location->id,
+                'event_id' => $event?->id,
+                'token_hash' => hash('sha256', $token),
+                'permissions' => ['checkout.cash', 'catalog.read', 'receipt.print'],
+                'issued_at' => now(),
+                'expires_at' => $expiresAt,
+                'created_by' => $request->user()->id,
+            ]);
+        });
+
+        return response()->json([
+            'grant' => $grant->load(['user:id,name', 'location:id,name,type', 'event:id,name,event_code']),
+            'grant_token' => $token,
+            'offline_payment_methods' => ['cash'],
+            'message' => 'Simpan grant token dengan aman pada perangkat ini. Token hanya ditampilkan sekali.',
+        ], 201);
+    }
+
+    public function bootstrap(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'device_uuid' => ['required', 'uuid'],
+            'grant_token' => ['required', 'string', 'min:40', 'max:120'],
+        ]);
+
+        $device = PosDevice::query()->where('uuid', $data['device_uuid'])->firstOrFail();
+        abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
+        $providedDeviceToken = (string) $request->header('X-POS-Device-Token');
+        abort_unless($providedDeviceToken !== '' && hash_equals($device->device_token_hash, hash('sha256', $providedDeviceToken)), 401, 'Kredensial perangkat tidak valid.');
+
+        $grant = OfflineGrant::query()
+            ->where('pos_device_id', $device->id)
+            ->where('user_id', $request->user()->id)
+            ->where('token_hash', hash('sha256', $data['grant_token']))
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->with(['user:id,name', 'location:id,name,type', 'event:id,name,event_code,location_id'])
+            ->firstOrFail();
+
+        $allocations = OfflineStockAllocation::query()
+            ->where('pos_device_id', $device->id)
+            ->where('location_id', $grant->location_id)
+            ->where('status', 'active')
+            ->where('expires_at', '>', now())
+            ->whereColumn('allocated_quantity', '>', 'consumed_quantity')
+            ->with('product:id,category_id,sku,barcode,name,unit,selling_price,event_price,is_active')
+            ->get();
+
+        $catalog = $allocations->filter(fn ($allocation) => $allocation->product && $allocation->product->is_active)
+            ->groupBy('product_id')->map(function ($rows): array {
+                $product = $rows->first()->product;
+                return [
+                    'id' => $product->id,
+                    'sku' => $product->sku,
+                    'barcode' => $product->barcode,
+                    'name' => $product->name,
+                    'unit' => $product->unit,
+                    'selling_price' => $product->selling_price,
+                    'event_price' => $product->event_price,
+                    'offline_quantity' => $rows->sum(fn ($row) => max(0, $row->allocated_quantity - $row->consumed_quantity)),
+                ];
+            })->values();
+
+        return response()->json([
+            'device' => ['uuid' => $device->uuid, 'name' => $device->name],
+            'grant' => [
+                'uuid' => $grant->uuid,
+                'user' => $grant->user,
+                'location' => $grant->location,
+                'event' => $grant->event,
+                'permissions' => $grant->permissions,
+                'issued_at' => $grant->issued_at,
+                'expires_at' => $grant->expires_at,
+            ],
+            'offline_payment_methods' => ['cash'],
+            'catalog' => $catalog,
+            'server_time' => now()->toIso8601String(),
+        ]);
     }
 
     public function monitoring(Request $request): JsonResponse
