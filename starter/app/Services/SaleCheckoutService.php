@@ -64,12 +64,25 @@ final class SaleCheckoutService
                 }
 
                 $requestedItems = collect($data['items'])->map(fn ($item) => [
-                    'product_id' => (int) $item['product_id'], 'quantity' => (int) $item['quantity'],
+                    'product_id' => (int) $item['product_id'],
+                    'quantity' => (int) $item['quantity'],
+                    'unit_price' => isset($item['unit_price']) ? (float) $item['unit_price'] : null,
                 ])->sortBy('product_id')->values();
                 $productIds = $requestedItems->pluck('product_id')->all();
                 $products = Product::query()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                 if ($products->count() !== count(array_unique($productIds))) {
                     throw ValidationException::withMessages(['items' => 'Ada produk yang tidak ditemukan.']);
+                }
+                if ($offlineContext) {
+                    foreach ($requestedItems as $requested) {
+                        $product = $products->get($requested['product_id']);
+                        $expectedPrice = $channel === 'event' && $product->event_price !== null
+                            ? (float) $product->event_price
+                            : (float) $product->selling_price;
+                        if ($requested['unit_price'] === null || $this->toCents($requested['unit_price']) !== $this->toCents($expectedPrice)) {
+                            throw ValidationException::withMessages(['items' => 'Harga produk '.$product->name.' berubah sejak grant offline diterbitkan. Transaksi perlu ditinjau Admin.']);
+                        }
+                    }
                 }
 
                 $lines = [];
