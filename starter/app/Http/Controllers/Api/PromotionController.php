@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\Promotion;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class PromotionController
+{
+    public function index(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('promotions.manage') || $request->user()->can('pos.store') || $request->user()->can('pos.event'), 403);
+        return response()->json(Promotion::query()->with('membershipTier:id,name,code')
+            ->when(! $request->user()->can('promotions.manage'), fn ($query) => $query->where('is_active', true))
+            ->latest('id')->paginate(min(max($request->integer('per_page', 20), 1), 100)));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('promotions.manage'), 403);
+        $data = $request->validate([
+            'code' => ['nullable', 'string', 'max:50'], 'name' => ['required', 'string', 'max:180'],
+            'discount_type' => ['required', 'in:percent,fixed'], 'applies_to' => ['required', 'in:order,product,category'],
+            'discount_value' => ['required', 'numeric', 'gt:0'], 'minimum_purchase' => ['nullable', 'numeric', 'min:0'],
+            'maximum_discount' => ['nullable', 'numeric', 'min:0'], 'membership_tier_id' => ['nullable', 'integer', 'exists:membership_tiers,id'],
+            'starts_at' => ['nullable', 'date'], 'ends_at' => ['nullable', 'date', 'after:starts_at'],
+            'usage_limit' => ['nullable', 'integer', 'min:1'], 'stackable' => ['sometimes', 'boolean'], 'terms' => ['nullable', 'string'],
+            'product_ids' => ['nullable', 'array'], 'product_ids.*' => ['integer', 'distinct', 'exists:products,id'],
+            'category_ids' => ['nullable', 'array'], 'category_ids.*' => ['integer', 'distinct', 'exists:categories,id'],
+        ]);
+        $promotion = DB::transaction(function () use ($data): Promotion {
+            $promotion = Promotion::query()->create([
+                'code' => Str::upper($data['code'] ?? 'PROMO-'.Str::random(6)), 'name' => $data['name'],
+                'discount_type' => $data['discount_type'], 'applies_to' => $data['applies_to'],
+                'discount_value' => $data['discount_value'], 'minimum_purchase' => $data['minimum_purchase'] ?? 0,
+                'maximum_discount' => $data['maximum_discount'] ?? null, 'membership_tier_id' => $data['membership_tier_id'] ?? null,
+                'starts_at' => $data['starts_at'] ?? null, 'ends_at' => $data['ends_at'] ?? null,
+                'usage_limit' => $data['usage_limit'] ?? null, 'stackable' => $data['stackable'] ?? false,
+                'is_active' => true, 'terms' => $data['terms'] ?? null,
+            ]);
+            foreach ($data['product_ids'] ?? [] as $productId) {
+                DB::table('promotion_products')->insert(['promotion_id' => $promotion->id, 'product_id' => $productId, 'created_at' => now(), 'updated_at' => now()]);
+            }
+            foreach ($data['category_ids'] ?? [] as $categoryId) {
+                DB::table('promotion_products')->insert(['promotion_id' => $promotion->id, 'category_id' => $categoryId, 'created_at' => now(), 'updated_at' => now()]);
+            }
+            return $promotion;
+        });
+        return response()->json($promotion->fresh('membershipTier'), 201);
+    }
+}
