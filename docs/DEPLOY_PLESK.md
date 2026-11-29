@@ -136,10 +136,10 @@ Gunakan permission dan ownership subscription Plesk; jangan mengubah seluruh pro
 Jangan membuat akun owner dengan password contoh yang dikomit ke repository. Setelah migration dan seeder selesai, buat akun melalui Laravel Toolkit → Artisan → Tinker:
 
 ```php
-$user = App\\Models\\User::create([
+$user = App\Models\User::create([
     'name' => 'Owner POS',
     'email' => 'alamat-email-owner-anda',
-    'password' => Illuminate\\Support\\Facades\\Hash::make('PASSWORD_KUAT_UNIK'),
+    'password' => Illuminate\Support\Facades\Hash::make('PASSWORD_KUAT_UNIK'),
 ]);
 $user->assignRole('Owner');
 ```
