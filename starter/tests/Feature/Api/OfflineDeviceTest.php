@@ -256,4 +256,75 @@ final class OfflineDeviceTest extends TestCase
 
         $this->assertDatabaseMissing('pos_devices', ['id' => $device->id, 'revoked_at' => null]);
     }
+    public function test_revoking_device_keeps_unused_quota_reserved_until_admin_reconciles_it(): void
+    {
+        $device = PosDevice::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', Str::random(64)),
+            'name' => 'Kasir Perangkat Hilang',
+            'registered_by' => $this->owner->id,
+            'pending_transactions_count' => 0,
+            'last_pending_report_at' => now(),
+        ]);
+        $location = Location::query()->create([
+            'code' => 'STORE-RECONCILE-TEST',
+            'name' => 'Gudang Rekonsiliasi',
+            'type' => 'main_store',
+            'is_active' => true,
+        ]);
+        $product = Product::query()->create([
+            'sku' => 'OFFLINE-RECONCILE-001',
+            'name' => 'Produk Rekonsiliasi',
+            'unit' => 'pcs',
+            'cost_price' => 1000,
+            'selling_price' => 2000,
+            'low_stock_threshold' => 1,
+            'is_active' => true,
+        ]);
+        DB::table('stock_balances')->insert([
+            'product_id' => $product->id,
+            'location_id' => $location->id,
+            'quantity' => 10,
+            'reserved_quantity' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $allocation = DB::table('offline_stock_allocations')->insertGetId([
+            'pos_device_id' => $device->id,
+            'location_id' => $location->id,
+            'product_id' => $product->id,
+            'allocated_quantity' => 4,
+            'consumed_quantity' => 1,
+            'status' => 'active',
+            'expires_at' => now()->addHours(12),
+            'created_by' => $this->owner->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->patchJson('/api/offline/devices/'.$device->id.'/revoke')
+            ->assertOk();
+
+        $this->assertDatabaseHas('offline_stock_allocations', [
+            'id' => $allocation,
+            'status' => 'active',
+            'consumed_quantity' => 1,
+        ]);
+
+        $this->postJson('/api/offline/devices/'.$device->id.'/reconcile-allocations', [
+            'confirm_pending_transactions_reconciled' => true,
+            'reason' => 'Perangkat hilang, antrean telah diperiksa admin.',
+        ])->assertOk()->assertJsonPath('released_quantity', 3);
+
+        $this->assertDatabaseHas('offline_stock_allocations', [
+            'id' => $allocation,
+            'status' => 'released',
+        ]);
+        $this->assertDatabaseHas('offline_allocation_reconciliations', [
+            'pos_device_id' => $device->id,
+            'performed_by' => $this->owner->id,
+            'released_quantity' => 3,
+        ]);
+    }
+
 }
