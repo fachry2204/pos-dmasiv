@@ -264,7 +264,7 @@ final class OfflineDeviceTest extends TestCase
             'name' => 'Kasir Perangkat Hilang',
             'registered_by' => $this->owner->id,
             'pending_transactions_count' => 0,
-            'last_pending_report_at' => now(),
+            'last_pending_report_at' => now()->subHour(),
         ]);
         $location = Location::query()->create([
             'code' => 'STORE-RECONCILE-TEST',
@@ -302,9 +302,17 @@ final class OfflineDeviceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->patchJson('/api/offline/devices/'.$device->id.'/revoke')
-            ->assertOk();
+        $this->patchJson('/api/offline/devices/'.$device->id.'/revoke', [
+            'force_lost_device' => true,
+            'confirm_pending_transactions_reconciled' => true,
+            'reason' => 'Perangkat hilang dan antrean telah diperiksa admin.',
+        ])->assertOk();
 
+        $this->assertDatabaseHas('pos_devices', [
+            'id' => $device->id,
+            'revoked_by' => $this->owner->id,
+            'revocation_reason' => 'Perangkat hilang dan antrean telah diperiksa admin.',
+        ]);
         $this->assertDatabaseHas('offline_stock_allocations', [
             'id' => $allocation,
             'status' => 'active',
