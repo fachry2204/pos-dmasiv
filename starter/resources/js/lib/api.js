@@ -15,9 +15,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('pos_dmasiv_token');
-      localStorage.removeItem('pos_dmasiv_user');
+    if (error.response?.status === 401 && error.config?.url !== '/me' && error.config?.url !== '/offline/sync') {
       window.dispatchEvent(new CustomEvent('pos:unauthorized'));
     }
     return Promise.reject(error);
