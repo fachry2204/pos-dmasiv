@@ -19,11 +19,11 @@ use Illuminate\Validation\ValidationException;
 
 final class SaleCheckoutService
 {
-    public function checkout(User $cashier, array $data): Sale
+    public function checkout(User $cashier, array $data, ?array $offlineContext = null): Sale
     {
-        $fingerprint = $this->requestFingerprint($data);
+        $fingerprint = $this->requestFingerprint($data, $offlineContext);
         try {
-            return DB::transaction(function () use ($cashier, $data, $fingerprint): Sale {
+            return DB::transaction(function () use ($cashier, $data, $fingerprint, $offlineContext): Sale {
                 $existing = Sale::query()->where('idempotency_key', $data['idempotency_key'])
                     ->with(['items', 'payments', 'customer', 'event'])->first();
                 if ($existing) {
@@ -49,6 +49,18 @@ final class SaleCheckoutService
                     $location = Location::query()->whereKey($event->location_id)->firstOrFail();
                 } else {
                     $location = Location::query()->where('type', 'main_store')->where('is_active', true)->firstOrFail();
+                }
+
+                if ($offlineContext && ((int) $location->id !== (int) $offlineContext['location_id']
+                    || (int) ($event?->id ?? 0) !== (int) ($offlineContext['event_id'] ?? 0))) {
+                    throw ValidationException::withMessages(['offline_grant' => 'Lokasi atau event transaksi tidak sesuai dengan offline grant perangkat.']);
+                }
+
+                if ($offlineContext && (! empty($data['customer_id']) || ! empty($data['promotion_code']) || ! empty($data['voucher_code']))) {
+                    throw ValidationException::withMessages(['offline_grant' => 'Transaksi offline tahap ini hanya mendukung tunai tanpa membership, promosi, atau voucher.']);
+                }
+                if ($offlineContext && collect($data['payments'])->contains(fn ($payment) => $payment['method'] !== 'cash')) {
+                    throw ValidationException::withMessages(['payments' => 'Transaksi offline hanya mendukung pembayaran tunai.']);
                 }
 
                 $requestedItems = collect($data['items'])->map(fn ($item) => [
@@ -177,23 +189,42 @@ final class SaleCheckoutService
                     ->orderBy('product_id')->lockForUpdate()->get()->keyBy('product_id');
                 foreach ($lines as $line) {
                     $balance = $balances->get($line['product']->id);
-                    $offlineAllocated = (int) DB::table('offline_stock_allocations')
-                        ->where('location_id', $location->id)
-                        ->where('product_id', $line['product']->id)
-                        ->where('status', 'active')
-                        ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
-                        ->value('remaining');
-                    $onlineAvailable = $balance
-                        ? (int) $balance->quantity - (int) $balance->reserved_quantity - $offlineAllocated
-                        : 0;
-                    if (! $balance || $onlineAvailable < $line['quantity']) {
-                        throw ValidationException::withMessages(['items' => 'Stok '.$line['product']->name.' tidak mencukupi untuk penjualan online setelah kuota offline perangkat diperhitungkan.']);
+                    if ($offlineContext) {
+                        $deviceQuota = (int) DB::table('offline_stock_allocations')
+                            ->where('pos_device_id', $offlineContext['device_id'])
+                            ->where('location_id', $location->id)
+                            ->where('product_id', $line['product']->id)
+                            ->where('status', 'active')
+                            ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
+                            ->value('remaining');
+                        $physicalAvailable = $balance
+                            ? (int) $balance->quantity - (int) $balance->reserved_quantity
+                            : 0;
+                        if (! $balance || $deviceQuota < $line['quantity'] || $physicalAvailable < $line['quantity']) {
+                            throw ValidationException::withMessages(['items' => 'Kuota offline perangkat atau stok fisik '.$line['product']->name.' tidak mencukupi.']);
+                        }
+                    } else {
+                        $offlineAllocated = (int) DB::table('offline_stock_allocations')
+                            ->where('location_id', $location->id)
+                            ->where('product_id', $line['product']->id)
+                            ->where('status', 'active')
+                            ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
+                            ->value('remaining');
+                        $onlineAvailable = $balance
+                            ? (int) $balance->quantity - (int) $balance->reserved_quantity - $offlineAllocated
+                            : 0;
+                        if (! $balance || $onlineAvailable < $line['quantity']) {
+                            throw ValidationException::withMessages(['items' => 'Stok '.$line['product']->name.' tidak mencukupi untuk penjualan online setelah kuota offline perangkat diperhitungkan.']);
+                        }
                     }
                 }
 
                 $sale = Sale::query()->create([
                     'sale_number' => 'POS-'.now()->format('Ymd').'-'.Str::upper(Str::random(7)),
                     'idempotency_key' => $data['idempotency_key'], 'request_fingerprint' => $fingerprint,
+                    'source' => $offlineContext ? 'offline' : 'online',
+                    'pos_device_id' => $offlineContext['device_id'] ?? null,
+                    'local_transaction_id' => $offlineContext['local_transaction_id'] ?? null,
                     'location_id' => $location->id, 'event_id' => $event?->id, 'customer_id' => $customer?->id,
                     'membership_tier_id' => $tier?->id, 'cashier_id' => $cashier->id, 'sales_person_id' => $salesPersonId,
                     'channel' => $channel, 'status' => 'completed',
@@ -219,6 +250,27 @@ final class SaleCheckoutService
                     ]);
                     $balance = $balances->get($line['product']->id);
                     DB::table('stock_balances')->where('id', $balance->id)->decrement('quantity', $line['quantity']);
+                    if ($offlineContext) {
+                        $remainingToConsume = $line['quantity'];
+                        $allocations = DB::table('offline_stock_allocations')
+                            ->where('pos_device_id', $offlineContext['device_id'])
+                            ->where('location_id', $location->id)
+                            ->where('product_id', $line['product']->id)
+                            ->where('status', 'active')
+                            ->orderBy('id')->lockForUpdate()->get();
+                        foreach ($allocations as $allocation) {
+                            if ($remainingToConsume < 1) break;
+                            $availableQuota = (int) $allocation->allocated_quantity - (int) $allocation->consumed_quantity;
+                            $take = min($availableQuota, $remainingToConsume);
+                            if ($take > 0) {
+                                DB::table('offline_stock_allocations')->where('id', $allocation->id)->increment('consumed_quantity', $take);
+                                $remainingToConsume -= $take;
+                            }
+                        }
+                        if ($remainingToConsume > 0) {
+                            throw ValidationException::withMessages(['items' => 'Kuota offline berubah saat sinkronisasi. Transaksi perlu ditinjau.']);
+                        }
+                    }
                     DB::table('stock_movements')->insert([
                         'product_id' => $line['product']->id, 'location_id' => $location->id, 'movement_type' => 'sale',
                         'quantity' => -$line['quantity'], 'reference_type' => 'sale', 'reference_number' => $sale->sale_number,
@@ -270,7 +322,7 @@ final class SaleCheckoutService
         }
     }
 
-    private function requestFingerprint(array $data): string
+    private function requestFingerprint(array $data, ?array $offlineContext = null): string
     {
         $items = collect($data['items'])->map(fn ($item) => [
             'product_id' => (int) $item['product_id'], 'quantity' => (int) $item['quantity'],
@@ -288,6 +340,8 @@ final class SaleCheckoutService
             'promotion_code' => Str::upper(trim((string) ($data['promotion_code'] ?? ''))),
             'voucher_code' => Str::upper(trim((string) ($data['voucher_code'] ?? ''))),
             'notes' => (string) ($data['notes'] ?? ''), 'items' => $items, 'payments' => $payments,
+            'offline_device_id' => $offlineContext['device_id'] ?? null,
+            'local_transaction_id' => $offlineContext['local_transaction_id'] ?? null,
         ];
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
     }
