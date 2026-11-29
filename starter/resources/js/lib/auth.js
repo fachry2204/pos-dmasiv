@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import api from './api';
+import { disableOfflineSession } from './offlineStore';
 
 const storedUser = localStorage.getItem('pos_dmasiv_user');
 let parsedUser = null;
@@ -49,5 +50,6 @@ export async function hydrateSession() {
 
 export async function logout() {
   try { await api.post('/logout'); } catch { /* Preserve pending offline sales if the server is unreachable. */ }
+  await disableOfflineSession().catch(() => {});
   clearSession();
 }
