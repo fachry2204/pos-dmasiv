@@ -9,12 +9,14 @@ import Customers from './pages/Customers.vue';
 import Promotions from './pages/Promotions.vue';
 import Transactions from './pages/Transactions.vue';
 import EventClosing from './pages/EventClosing.vue';
+import OfflineSetup from './pages/OfflineSetup.vue';
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
   { path: '/dashboard', component: Dashboard, meta: { title: 'Dashboard', section: 'Ringkasan' } },
   { path: '/pos/store', component: POS, props: { channel: 'store' }, meta: { title: 'Kasir Toko', section: 'Point of Sale' } },
   { path: '/pos/event', component: POS, props: { channel: 'event' }, meta: { title: 'Kasir Event', section: 'Point of Sale' } },
+  { path: '/offline', component: OfflineSetup, meta: { title: 'Perangkat Offline', section: 'Point of Sale' } },
   { path: '/transactions', component: Transactions, meta: { title: 'Transaksi', section: 'Point of Sale' } },
   { path: '/products', component: Products, meta: { title: 'Produk', section: 'Inventory' } },
   { path: '/inventory', component: Inventory, meta: { title: 'Stok Gudang', section: 'Inventory' } },
