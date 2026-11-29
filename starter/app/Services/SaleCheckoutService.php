@@ -325,7 +325,9 @@ final class SaleCheckoutService
     private function requestFingerprint(array $data, ?array $offlineContext = null): string
     {
         $items = collect($data['items'])->map(fn ($item) => [
-            'product_id' => (int) $item['product_id'], 'quantity' => (int) $item['quantity'],
+            'product_id' => (int) $item['product_id'],
+            'quantity' => (int) $item['quantity'],
+            'unit_price' => isset($item['unit_price']) ? number_format((float) $item['unit_price'], 2, '.', '') : null,
         ])->sortBy('product_id')->values()->all();
         $payments = collect($data['payments'])->map(fn ($payment) => [
             'method' => (string) $payment['method'],
