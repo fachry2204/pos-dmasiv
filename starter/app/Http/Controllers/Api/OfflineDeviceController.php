@@ -67,7 +67,9 @@ final class OfflineDeviceController
         }
 
         DB::transaction(function () use ($device): void {
-            $device->forceFill(['revoked_at' => now()])->save();
+            $request->validate(['confirm_no_pending_transactions' => ['required', 'accepted']]);
+
+        $device->forceFill(['revoked_at' => now()])->save();
             OfflineGrant::query()->where('pos_device_id', $device->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
             OfflineStockAllocation::query()->where('pos_device_id', $device->id)->where('status', 'active')->update(['status' => 'released']);
         });
@@ -178,6 +180,7 @@ final class OfflineDeviceController
         abort_if($hasPreviousGrant && (! $device->last_pending_report_at || $device->last_pending_report_at->lt(now()->subMinutes(15))), 409, 'Perangkat harus mengirim heartbeat terbaru sebelum menerima grant baru.');
 
         $data = $request->validate([
+            'confirm_no_pending_transactions' => ['required', 'accepted'],
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'location_id' => ['required', 'integer', 'exists:locations,id'],
             'event_id' => ['nullable', 'integer', 'exists:events,id'],
