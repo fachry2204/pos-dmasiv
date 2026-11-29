@@ -69,6 +69,7 @@ final class OfflineDeviceController
         DB::transaction(function () use ($device): void {
             $device->forceFill(['revoked_at' => now()])->save();
             OfflineGrant::query()->where('pos_device_id', $device->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+            OfflineStockAllocation::query()->where('pos_device_id', $device->id)->where('status', 'active')->update(['status' => 'released']);
         });
 
         return response()->json(['message' => 'Perangkat berhasil dicabut.', 'device' => $device]);
@@ -144,7 +145,6 @@ final class OfflineDeviceController
                 ->where('location_id', $location->id)
                 ->where('product_id', $product->id)
                 ->where('status', 'active')
-                ->where('expires_at', '>', now())
                 ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
                 ->value('remaining');
 
@@ -173,6 +173,8 @@ final class OfflineDeviceController
     {
         $this->authorizeManagement($request);
         abort_if($device->revoked_at !== null, 410, 'Perangkat ini sudah dicabut aksesnya.');
+
+        abort_if($device->pending_transactions_count > 0, 409, 'Perangkat masih memiliki transaksi offline yang belum tersinkronisasi.');
 
         $data = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
