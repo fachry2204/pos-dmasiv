@@ -284,15 +284,19 @@ export async function syncPendingOfflineTransactions(api) {
         status: 'PENDING',
         sync_started_at: null,
         sync_error: 'Proses sinkronisasi sebelumnya terputus. Transaksi akan dicoba kembali.',
+        next_retry_at: null,
       });
     }
   }
-  const rows = (await listOfflineTransactions()).filter(row => row.status === 'PENDING');
+  const retryNow = Date.now();
+  const rows = (await listOfflineTransactions()).filter(row =>
+    row.status === 'PENDING' && (!row.next_retry_at || new Date(row.next_retry_at).getTime() <= retryNow)
+  );
   let synced = 0;
   let needsReview = 0;
 
   for (const row of rows) {
-    await updateOfflineTransaction(row.local_transaction_id, { status: 'SYNCING', sync_started_at: new Date().toISOString(), sync_error: null });
+    await updateOfflineTransaction(row.local_transaction_id, { status: 'SYNCING', sync_started_at: new Date().toISOString(), sync_error: null, next_retry_at: null });
     try {
       const { data } = await api.post('/offline/sync', {
         device_uuid: credentials.device_uuid,
@@ -314,6 +318,8 @@ export async function syncPendingOfflineTransactions(api) {
         server_sale_id: data.sale?.id || null,
         server_sale_number: data.sale?.sale_number || null,
         sync_error: null,
+        next_retry_at: null,
+        retry_count: 0,
       });
       synced += 1;
     } catch (error) {
@@ -328,10 +334,15 @@ export async function syncPendingOfflineTransactions(api) {
         continue;
       }
 
+      const retryCount = Number(row.retry_count || 0) + 1;
+      const baseDelayMs = Math.min(5 * 60 * 1000, 1000 * (2 ** Math.min(retryCount - 1, 8)));
+      const jitterMs = Math.floor(Math.random() * Math.min(5000, Math.max(250, baseDelayMs * 0.25)));
       await updateOfflineTransaction(row.local_transaction_id, {
         status: 'PENDING',
         sync_started_at: null,
-        sync_error: error?.response?.data?.message || 'Belum dapat tersinkronisasi. Akan dicoba kembali.',
+        retry_count: retryCount,
+        next_retry_at: new Date(Date.now() + baseDelayMs + jitterMs).toISOString(),
+        sync_error: error?.response?.data?.message || 'Belum dapat tersinkronisasi. Akan dicoba kembali otomatis dengan jeda bertahap.',
       });
       break;
     }
