@@ -66,7 +66,10 @@ final class OfflineDeviceController
             ], 409);
         }
 
-        $device->forceFill(['revoked_at' => now()])->save();
+        DB::transaction(function () use ($device): void {
+            $device->forceFill(['revoked_at' => now()])->save();
+            OfflineGrant::query()->where('pos_device_id', $device->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        });
 
         return response()->json(['message' => 'Perangkat berhasil dicabut.', 'device' => $device]);
     }
