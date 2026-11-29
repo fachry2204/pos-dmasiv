@@ -219,7 +219,7 @@ final class OfflineDeviceController
         $token = Str::random(80);
         $grant = DB::transaction(function () use ($device, $user, $location, $event, $expiresAt, $token, $request): OfflineGrant {
             OfflineGrant::query()->where('pos_device_id', $device->id)
-                ->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                ->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
             return OfflineGrant::query()->create([
                 'uuid' => (string) Str::uuid(),
