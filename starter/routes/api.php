@@ -32,6 +32,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/offline/devices', [OfflineDeviceController::class, 'store']);
     Route::get('/offline/devices/{device}/allocations', [OfflineDeviceController::class, 'allocations']);
     Route::post('/offline/devices/{device}/allocations', [OfflineDeviceController::class, 'allocate']);
+    Route::post('/offline/devices/{device}/grants', [OfflineDeviceController::class, 'issueGrant']);
+    Route::post('/offline/bootstrap', [OfflineDeviceController::class, 'bootstrap']);
     Route::patch('/offline/devices/{device}/revoke', [OfflineDeviceController::class, 'revoke']);
     Route::post('/offline/devices/{device}/heartbeat', [OfflineDeviceController::class, 'heartbeat']);
     Route::get('/offline/monitoring', [OfflineDeviceController::class, 'monitoring']);
