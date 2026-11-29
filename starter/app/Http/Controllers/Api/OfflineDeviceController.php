@@ -261,12 +261,15 @@ final class OfflineDeviceController
 
         $grant = OfflineGrant::query()
             ->where('pos_device_id', $device->id)
-            ->where('user_id', $request->user()->id)
             ->where('token_hash', hash('sha256', $data['grant_token']))
-            ->whereNull('revoked_at')
-            ->where('expires_at', '>', now())
-            ->with(['user:id,name', 'location:id,name,type', 'event:id,name,event_code,location_id'])
-            ->firstOrFail();
+            ->first();
+
+        abort_unless($grant, 401, 'Offline grant tidak cocok dengan perangkat ini.');
+        abort_if($grant->revoked_at !== null, 410, 'Offline grant sudah dicabut.');
+        abort_if($grant->expires_at->lte(now()), 410, 'Offline grant sudah kedaluwarsa.');
+        abort_unless((int) $grant->user_id === (int) $request->user()->id, 403, 'Grant offline ini diterbitkan untuk akun kasir yang berbeda.');
+
+        $grant->load(['user:id,name', 'location:id,name,type', 'event:id,name,event_code,location_id']);
 
         $allocations = OfflineStockAllocation::query()
             ->where('pos_device_id', $device->id)
