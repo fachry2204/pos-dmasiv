@@ -33,7 +33,7 @@ final class SaleController
             'event_id' => ['required_if:channel,event', 'nullable', 'integer', 'exists:events,id'],
             'sales_person_id' => ['nullable', 'integer', 'exists:users,id'], 'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'promotion_code' => ['nullable', 'string', 'max:50'], 'voucher_code' => ['nullable', 'string', 'max:60'],
-            'tax_amount' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'], 'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'], 'payments' => ['required', 'array', 'min:1'],
             'payments.*.method' => ['required', 'in:cash,transfer,debit,credit,qris,other'],
