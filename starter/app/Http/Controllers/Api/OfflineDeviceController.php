@@ -185,8 +185,10 @@ final class OfflineDeviceController
             'expires_at' => ['required', 'date', 'after:now'],
         ]);
 
-        $expiresAt = now()->parse($data['expires_at']);
-        abort_if($expiresAt->gt(now()->addHours(12)), 422, 'Masa offline grant maksimal 12 jam.');
+        $expiresAt = \Illuminate\Support\Carbon::parse($data['expires_at'])->utc();
+        $utcNow = now('UTC');
+        abort_if($expiresAt->lessThanOrEqualTo($utcNow), 422, 'Waktu kedaluwarsa grant harus berada di masa depan.');
+        abort_if($expiresAt->greaterThan($utcNow->copy()->addHours(12)), 422, 'Masa offline grant maksimal 12 jam.');
 
         $user = User::query()->findOrFail($data['user_id']);
         $location = DB::table('locations')->where('id', $data['location_id'])->where('is_active', true)->first();
@@ -231,7 +233,7 @@ final class OfflineDeviceController
                 'event_id' => $event?->id,
                 'token_hash' => hash('sha256', $token),
                 'permissions' => ['checkout.cash', 'catalog.read', 'receipt.print'],
-                'issued_at' => now(),
+                'issued_at' => now('UTC'),
                 'expires_at' => $expiresAt,
                 'created_by' => $request->user()->id,
             ]);
@@ -264,7 +266,7 @@ final class OfflineDeviceController
 
         abort_unless($grant, 401, 'Offline grant tidak cocok dengan perangkat ini.');
         abort_if($grant->revoked_at !== null, 410, 'Offline grant sudah dicabut.');
-        abort_if($grant->expires_at->lte(now()), 410, 'Offline grant sudah kedaluwarsa.');
+        abort_if(\Illuminate\Support\Carbon::parse($grant->getRawOriginal('expires_at'), 'UTC')->lessThanOrEqualTo(now('UTC')), 410, 'Offline grant sudah kedaluwarsa.');
         abort_unless((int) $grant->user_id === (int) $request->user()->id, 403, 'Grant offline ini diterbitkan untuk akun kasir yang berbeda.');
 
         $grant->load(['user:id,name', 'location:id,name,type', 'event:id,name,event_code,location_id']);
