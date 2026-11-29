@@ -25,7 +25,7 @@ async function restoreOfflineSession() {
 }
 
 onMounted(async () => {
-  if (isAuthenticated.value) {
+  if (isAuthenticated.value && navigator.onLine) {
     try { await hydrateSession(); }
     catch {
       if (!await restoreOfflineSession()) {
