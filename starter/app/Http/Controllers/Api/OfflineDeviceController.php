@@ -191,7 +191,7 @@ final class OfflineDeviceController
         abort_unless($location, 422, 'Lokasi tidak aktif atau tidak ditemukan.');
 
         $event = null;
-        if ($data['event_id']) {
+        if (! empty($data['event_id'])) {
             $event = Event::query()->whereKey($data['event_id'])->where('status', 'active')->first();
             abort_unless($event && (int) $event->location_id === (int) $location->id, 422, 'Event tidak aktif atau lokasi tidak sesuai.');
             abort_unless($user->can('pos.event') && DB::table('event_assignments')->where('event_id', $event->id)->where('user_id', $user->id)->exists(), 403, 'Kasir tidak ditugaskan pada event ini.');
