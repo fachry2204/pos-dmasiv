@@ -242,7 +242,7 @@ export async function syncPendingOfflineTransactions(api) {
   let needsReview = 0;
 
   for (const row of rows) {
-    await updateOfflineTransaction(row.local_transaction_id, { status: 'SYNCING', sync_error: null });
+    await updateOfflineTransaction(row.local_transaction_id, { status: 'SYNCING', sync_started_at: new Date().toISOString(), sync_error: null });
     try {
       const { data } = await api.post('/offline/sync', {
         device_uuid: credentials.device_uuid,
@@ -259,6 +259,7 @@ export async function syncPendingOfflineTransactions(api) {
 
       await updateOfflineTransaction(row.local_transaction_id, {
         status: 'SYNCED',
+        sync_started_at: null,
         synced_at: new Date().toISOString(),
         server_sale_id: data.sale?.id || null,
         server_sale_number: data.sale?.sale_number || null,
@@ -267,9 +268,10 @@ export async function syncPendingOfflineTransactions(api) {
       synced += 1;
     } catch (error) {
       const status = error?.response?.status;
-      if ([400, 401, 403, 409, 410, 422].includes(status)) {
+      if ([400, 401, 403, 404, 409, 410, 422].includes(status)) {
         await updateOfflineTransaction(row.local_transaction_id, {
           status: 'NEEDS_REVIEW',
+          sync_started_at: null,
           sync_error: error?.response?.data?.message || 'Transaksi perlu ditinjau Admin.',
         });
         needsReview += 1;
@@ -278,6 +280,7 @@ export async function syncPendingOfflineTransactions(api) {
 
       await updateOfflineTransaction(row.local_transaction_id, {
         status: 'PENDING',
+        sync_started_at: null,
         sync_error: error?.response?.data?.message || 'Belum dapat tersinkronisasi. Akan dicoba kembali.',
       });
       break;
