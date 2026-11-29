@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import api, { errorMessage, money, unwrapPage } from '../lib/api';
 import ReceiptModal from '../components/ReceiptModal.vue';
 import {
@@ -249,7 +249,15 @@ function printOfflineReceipt() {
   printWindow.print();
 }
 
-onMounted(loadBase);
+function handleOfflineSync(event) {
+  pendingCount.value = Number(event.detail?.pending || 0);
+}
+
+onMounted(() => {
+  loadBase();
+  window.addEventListener('pos:offline-sync', handleOfflineSync);
+});
+onUnmounted(() => window.removeEventListener('pos:offline-sync', handleOfflineSync));
 </script>
 
 <template>
