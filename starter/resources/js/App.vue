@@ -12,8 +12,18 @@ const sessionError = ref('');
 
 onMounted(async () => {
   if (isAuthenticated.value) {
-    try { await hydrateSession(); }
-    catch { sessionError.value = 'Sesi berakhir. Silakan masuk kembali.'; clearSession(); }
+    try {
+      await hydrateSession();
+      sessionError.value = '';
+    } catch (error) {
+      if (error?.response?.status === 401) {
+        sessionError.value = 'Sesi berakhir. Silakan masuk kembali.';
+        clearSession();
+      } else {
+        // Keep the cached user and local POS buffer available when the server is offline.
+        sessionError.value = 'Koneksi server tidak tersedia. Mode offline aktif; transaksi akan disimpan di buffer sampai koneksi pulih.';
+      }
+    }
   }
   ready.value = true;
   window.addEventListener('pos:unauthorized', handleUnauthorized);
@@ -73,6 +83,7 @@ function navigationGroups() {
         <div class="topbar-left"><button class="icon-button mobile-menu" @click="mobileNav = true">☰</button><div class="breadcrumb"><span>POS-DMASIV</span><b>/</b><strong>{{ route.meta.section || 'Operasional' }}</strong></div></div>
         <div class="topbar-actions"><div class="top-date">◷ <span>{{ new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(new Date()) }}</span></div><button class="icon-button notification" title="Notifikasi">♧<i></i></button><div class="user-menu"><div class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</div><div class="user-info"><b>{{ currentUser?.name || 'Administrator' }}</b><small>{{ roles[0] || 'Pengguna' }}</small></div><button class="logout-button" @click="signOut" title="Keluar">⌄</button></div></div>
       </header>
+      <div v-if="sessionError" class="alert alert-warning offline-session-alert">{{ sessionError }}</div>
       <main class="page-content"><RouterView /></main>
       <footer class="app-footer"><span>© {{ new Date().getFullYear() }} POS-DMASIV</span><span>Inventory • Point of Sale • Event Management</span></footer>
     </div>
