@@ -55,28 +55,32 @@ async function loadBase() {
     const [p, c, e, l] = await Promise.all([
       api.get('/products', { params: { per_page: 100 } }),
       api.get('/customers', { params: { per_page: 100 } }),
-      api.get('/events', { params: { status: 'active', per_page: 100 } }),
+      isEvent.value ? api.get('/events', { params: { status: 'active', per_page: 100 } }) : Promise.resolve({ data: [] }),
       api.get('/inventory/locations'),
     ]);
     products.value = unwrapPage(p);
     customers.value = unwrapPage(c);
     events.value = unwrapPage(e);
     locations.value = unwrapPage(l);
-    await savePosSnapshot('pos-base', {
-      products: products.value,
-      customers: customers.value.map(customer => ({
-        id: customer.id,
-        name: customer.name,
-        is_member: customer.is_member,
-        member_number: customer.member_number,
-        membership_tier: customer.membership_tier ? {
-          name: customer.membership_tier.name,
-          discount_percent: customer.membership_tier.discount_percent,
-        } : null,
-      })),
-      events: events.value,
-      locations: locations.value,
-    });
+    try {
+      await savePosSnapshot('pos-base', {
+        products: products.value,
+        customers: customers.value.map(customer => ({
+          id: customer.id,
+          name: customer.name,
+          is_member: customer.is_member,
+          member_number: customer.member_number,
+          membership_tier: customer.membership_tier ? {
+            name: customer.membership_tier.name,
+            discount_percent: customer.membership_tier.discount_percent,
+          } : null,
+        })),
+        events: events.value,
+        locations: locations.value,
+      });
+    } catch {
+      bufferMessage.value = 'Data POS termuat, tetapi cache offline tidak dapat disimpan di browser ini.';
+    }
     if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || '');
     await loadStocks();
   } catch (loadError) {
@@ -115,7 +119,11 @@ async function loadStocks() {
   try {
     const { data } = await api.get('/inventory/summary', { params: { location_id: locationId.value, per_page: 100 } });
     stocks.value = unwrapPage({ data });
-    await savePosSnapshot(snapshotKey, stocks.value);
+    try {
+      await savePosSnapshot(snapshotKey, stocks.value);
+    } catch {
+      bufferMessage.value = 'Stok berhasil dimuat dari server, tetapi cache offline tidak tersedia.';
+    }
   } catch (loadError) {
     const snapshot = await getPosSnapshot(snapshotKey);
     if (snapshot) {
@@ -270,11 +278,11 @@ onMounted(async () => {
   window.addEventListener('offline', handleOffline);
   try {
     await refreshPendingTransactions();
-    await loadBase();
-    if (online.value) await syncPendingTransactions();
-  } catch (loadError) {
-    error.value = errorMessage(loadError);
+  } catch (bufferError) {
+    bufferMessage.value = errorMessage(bufferError, 'Buffer lokal tidak tersedia. POS tetap dapat digunakan saat online.');
   }
+  await loadBase();
+  if (online.value && pendingTransactions.value.length) await syncPendingTransactions();
 });
 onUnmounted(() => {
   window.removeEventListener('online', handleOnline);
