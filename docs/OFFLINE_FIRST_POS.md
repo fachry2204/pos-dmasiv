@@ -156,11 +156,14 @@ Tahap berikutnya menambahkan:
 - Retry dengan ID transaksi lokal yang sama mengembalikan penjualan yang sudah tercatat tanpa mengurangi stok dua kali.
 - Alokasi offline tetap dianggap dicadangkan setelah masa grant berakhir sampai perangkat direkonsiliasi atau dicabut secara aman. Ini mencegah stok yang masih mungkin terjual offline dilepas kembali ke penjualan online.
 - Pencabutan perangkat hanya mencabut grant. Alokasi stok yang tersisa tetap dicadangkan dan tidak dilepas otomatis.
+- Perangkat hilang dapat dicabut dengan `force_lost_device`, konfirmasi admin, dan alasan wajib. Identitas admin serta alasan disimpan pada data perangkat.
+- Sisa kuota perangkat hilang tetap menahan stok sampai Admin menjalankan rekonsiliasi kuota secara eksplisit.
 - Pelepasan kuota hanya melalui `POST /api/offline/devices/{device}/reconcile-allocations`, wajib disertai konfirmasi admin dan alasan; hasilnya dicatat di `offline_allocation_reconciliations`.
 - Sync menggunakan retry bertahap exponential backoff dengan jitter; transaksi yang perlu ditinjau tidak dihapus otomatis.
 
 Endpoint tambahan:
 - `POST /api/offline/devices/{device}/grants` (Sanctum; Owner/Admin)
+- `POST /api/offline/devices/{device}/reconcile-allocations` (Sanctum; Owner/Admin; wajib konfirmasi dan alasan)
 - `POST /api/offline/bootstrap` (Sanctum + X-POS-Device-Token)
 - `POST /api/offline/sync` (device token + offline grant token; tidak memerlukan sesi Sanctum kasir)
 
