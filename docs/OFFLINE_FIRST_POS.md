@@ -155,7 +155,9 @@ Tahap berikutnya menambahkan:
 - Sinkronisasi mengurangi stok fisik dan mengonsumsi kuota alokasi perangkat dalam transaksi database yang sama.
 - Retry dengan ID transaksi lokal yang sama mengembalikan penjualan yang sudah tercatat tanpa mengurangi stok dua kali.
 - Alokasi offline tetap dianggap dicadangkan setelah masa grant berakhir sampai perangkat direkonsiliasi atau dicabut secara aman. Ini mencegah stok yang masih mungkin terjual offline dilepas kembali ke penjualan online.
-- Pencabutan perangkat mencabut grant dan melepas alokasi setelah pending count terakhir nol.
+- Pencabutan perangkat hanya mencabut grant. Alokasi stok yang tersisa tetap dicadangkan dan tidak dilepas otomatis.
+- Pelepasan kuota hanya melalui `POST /api/offline/devices/{device}/reconcile-allocations`, wajib disertai konfirmasi admin dan alasan; hasilnya dicatat di `offline_allocation_reconciliations`.
+- Sync menggunakan retry bertahap exponential backoff dengan jitter; transaksi yang perlu ditinjau tidak dihapus otomatis.
 
 Endpoint tambahan:
 - `POST /api/offline/devices/{device}/grants` (Sanctum; Owner/Admin)
