@@ -132,17 +132,22 @@ Fondasi backend pada branch `feature/offline-first-pos`:
 - Tabel `pos_devices` untuk identitas perangkat yang tidak bergantung pada akun kasir.
 - Metadata sumber transaksi pada `sales`: `source`, `pos_device_id`, dan `local_transaction_id`.
 - API registrasi/list perangkat, pencabutan perangkat, heartbeat jumlah transaksi pending, dan monitoring.
+- Kredensial perangkat acak ditampilkan satu kali saat enrollment; server hanya menyimpan SHA-256 hash dan heartbeat memerlukan kredensial tersebut.
+- Alokasi stok offline per perangkat/lokasi/produk dibuat dengan row lock dan memeriksa stok bebas setelah reserved stock serta alokasi aktif lain dikurangi.
+- Checkout online mengurangi kuota offline aktif dari stok yang dapat dijual sehingga tidak menghabiskan stok yang sudah dicadangkan untuk perangkat offline.
 - Perangkat dengan pending count terakhir lebih dari nol tidak dapat dicabut melalui endpoint biasa.
 - Dashboard monitoring menampilkan jumlah pending berdasarkan laporan terakhir perangkat. Angka ini adalah laporan terakhir, bukan pembacaan langsung dari IndexedDB; tampilkan waktu laporan agar Admin mengetahui tingkat kesegarannya.
 
 Endpoint tahap pertama (semua di balik Sanctum):
 - `GET /api/offline/devices`
 - `POST /api/offline/devices`
+- `GET /api/offline/devices/{device}/allocations`
+- `POST /api/offline/devices/{device}/allocations`
 - `PATCH /api/offline/devices/{device}/revoke`
 - `POST /api/offline/devices/{device}/heartbeat`
 - `GET /api/offline/monitoring`
 
-Tahap ini belum mengaktifkan transaksi offline dan belum menjamin kuota stok. Jangan mengaktifkan mode offline pada kasir sebelum endpoint grant, alokasi kuota, dan sync transaksi selesai.
+Tahap ini belum mengaktifkan transaksi offline. Alokasi kuota server dan perlindungan stok checkout online sudah tersedia, tetapi konsumsi kuota saat sync, grant offline, IndexedDB, checkout offline, dan rekonsiliasi konflik belum selesai. Jangan mengaktifkan mode offline pada kasir sebelum seluruh alur tersebut selesai.
 
 ## 9. Urutan implementasi
 
