@@ -12,7 +12,7 @@ final class SaleController
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('sales.view') || $request->user()->can('reports.view'), 403);
-        $sales = Sale::query()->with(['customer:id,name,phone', 'event:id,name,event_code', 'cashier:id,name', 'salesPerson:id,name', 'location:id,name,type'])->withCount('items')
+        $sales = Sale::query()->with(['customer:id,name,phone', 'event:id,name,event_code', 'cashier:id,name', 'salesPerson:id,name', 'location:id,name,type', 'posDevice:id,name,uuid'])->withCount('items')
             ->when(! $request->user()->can('reports.view') && ! $request->user()->can('events.manage'), function ($query) use ($request): void {
                 $query->where(fn ($sub) => $sub->where('cashier_id', $request->user()->id)->orWhere('sales_person_id', $request->user()->id));
             })
@@ -47,6 +47,6 @@ final class SaleController
     {
         abort_unless($request->user()->can('reports.view') || $request->user()->can('events.manage') ||
             $sale->cashier_id === $request->user()->id || $sale->sales_person_id === $request->user()->id, 403);
-        return response()->json($sale->load(['items.product', 'payments', 'customer.membershipTier', 'event', 'cashier', 'salesPerson', 'location']));
+        return response()->json($sale->load(['items.product', 'payments', 'customer.membershipTier', 'event', 'cashier', 'salesPerson', 'location', 'posDevice']));
     }
 }
