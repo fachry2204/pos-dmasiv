@@ -8,6 +8,7 @@ import {
   getOfflineCredentials,
   getOfflineSession,
   countPendingOfflineTransactions,
+  listOfflineTransactions,
   saveOfflineBootstrap,
 } from '../lib/offlineStore';
 
@@ -15,7 +16,7 @@ const props = defineProps({ channel: { type: String, default: 'store' } });
 const isEvent = computed(() => props.channel === 'event');
 const products = ref([]); const stocks = ref([]); const customers = ref([]); const events = ref([]); const locations = ref([]);
 const eventId = ref(''); const search = ref(''); const category = ref('Semua'); const cart = ref([]); const customerId = ref(''); const promotionCode = ref(''); const voucherCode = ref(''); const paymentMethod = ref('cash'); const paidAmount = ref(0); const notes = ref(''); const loading = ref(false); const saving = ref(false); const error = ref(''); const success = ref(null); const receiptSaleId = ref(null);
-const offlineMode = ref(false); const offlineBootstrap = ref(null); const pendingCount = ref(0); const offlineReceipt = ref(null);
+const offlineMode = ref(false); const offlineBootstrap = ref(null); const pendingCount = ref(0); const offlineReceipt = ref(null); const offlineTransactions = ref([]);
 const selectedEvent = computed(() => events.value.find(e => String(e.id) === String(eventId.value)));
 const locationId = computed(() => offlineMode.value ? offlineBootstrap.value?.grant?.location?.id : (isEvent.value ? selectedEvent.value?.location_id : locations.value.find(l => l.type === 'main_store')?.id));
 const categories = computed(() => ['Semua', ...new Set(products.value.map(p => p.category?.name).filter(Boolean))]);
@@ -46,6 +47,11 @@ async function refreshOfflineBootstrap() {
     grant_token: credentials.grant_token,
   }, { headers: { 'X-POS-Device-Token': credentials.device_token } });
   await saveOfflineBootstrap(data);
+}
+
+async function refreshOfflineQueue() {
+  offlineTransactions.value = await listOfflineTransactions();
+  pendingCount.value = await countPendingOfflineTransactions();
 }
 
 async function loadOfflineBase() {
@@ -82,7 +88,7 @@ async function loadOfflineBase() {
     quantity: Number(product.offline_quantity),
     reserved_quantity: 0,
   }));
-  pendingCount.value = await countPendingOfflineTransactions();
+  await refreshOfflineQueue();
 }
 
 async function loadBase() {
@@ -109,7 +115,7 @@ async function loadBase() {
     if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || '');
     try { await refreshOfflineBootstrap(); } catch { /* A grant is optional for online-only POS devices. */ }
     await loadStocks();
-    pendingCount.value = await countPendingOfflineTransactions();
+    await refreshOfflineQueue();
   } catch (loadError) {
     try {
       await loadOfflineBase();
@@ -204,7 +210,7 @@ async function checkoutOffline() {
   };
   resetCart();
   await loadStocks();
-  pendingCount.value = await countPendingOfflineTransactions();
+  await refreshOfflineQueue();
 }
 
 async function checkout() {
@@ -253,6 +259,11 @@ async function checkout() {
   }
 }
 
+function printStoredOfflineReceipt(row) {
+  offlineReceipt.value = { ...row, lines: (row.lines || []).map(line => ({ ...line, total: line.line_total })) };
+  printOfflineReceipt();
+}
+
 function printOfflineReceipt() {
   if (!offlineReceipt.value) return;
   const receipt = offlineReceipt.value;
@@ -266,9 +277,7 @@ function printOfflineReceipt() {
   printWindow.print();
 }
 
-function handleOfflineSync(event) {
-  pendingCount.value = Number(event.detail?.pending || 0);
-}
+function handleOfflineSync() { refreshOfflineQueue(); }
 
 onMounted(() => {
   loadBase();
