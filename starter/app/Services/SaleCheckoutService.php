@@ -177,8 +177,18 @@ final class SaleCheckoutService
                     ->orderBy('product_id')->lockForUpdate()->get()->keyBy('product_id');
                 foreach ($lines as $line) {
                     $balance = $balances->get($line['product']->id);
-                    if (! $balance || (int) $balance->quantity - (int) $balance->reserved_quantity < $line['quantity']) {
-                        throw ValidationException::withMessages(['items' => 'Stok '.$line['product']->name.' tidak mencukupi di lokasi transaksi.']);
+                    $offlineAllocated = (int) DB::table('offline_stock_allocations')
+                        ->where('location_id', $location->id)
+                        ->where('product_id', $line['product']->id)
+                        ->where('status', 'active')
+                        ->where('expires_at', '>', now())
+                        ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
+                        ->value('remaining');
+                    $onlineAvailable = $balance
+                        ? (int) $balance->quantity - (int) $balance->reserved_quantity - $offlineAllocated
+                        : 0;
+                    if (! $balance || $onlineAvailable < $line['quantity']) {
+                        throw ValidationException::withMessages(['items' => 'Stok '.$line['product']->name.' tidak mencukupi untuk penjualan online setelah kuota offline perangkat diperhitungkan.']);
                     }
                 }
 
