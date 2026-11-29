@@ -76,8 +76,14 @@ final class OfflineDeviceController
             ], 409);
         }
 
-        DB::transaction(function () use ($device): void {
-            $device->forceFill(['revoked_at' => now()])->save();
+        DB::transaction(function () use ($device, $request, $data, $forceLostDevice): void {
+            $device->forceFill([
+                'revoked_at' => now(),
+                'revoked_by' => $request->user()->id,
+                'revocation_reason' => $forceLostDevice
+                    ? $data['reason']
+                    : 'Pencabutan normal setelah laporan pending terbaru menunjukkan nol transaksi.',
+            ])->save();
             OfflineGrant::query()->where('pos_device_id', $device->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
             // Keep remaining stock quota reserved until an administrator explicitly
             // reconciles the device. Revocation must never silently return stock.
