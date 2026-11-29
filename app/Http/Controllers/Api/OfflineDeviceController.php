@@ -61,7 +61,7 @@ final class OfflineDeviceController
 
         $data = $request->validate([
             'force_lost_device' => ['sometimes', 'accepted'],
-            'confirm_pending_transactions_reconciled' => ['required_if:force_lost_device,true', 'accepted'],
+            'confirm_pending_transactions_reconciled' => ['sometimes', 'required_if:force_lost_device,true', 'accepted'],
             'reason' => ['required_if:force_lost_device,true', 'string', 'min:10', 'max:1000'],
         ]);
         $reportIsStale = ! $device->last_pending_report_at || $device->last_pending_report_at->lt(now()->subMinutes(15));
