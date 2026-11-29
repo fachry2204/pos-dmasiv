@@ -45,11 +45,15 @@ final class OfflineSyncController
             ->firstOrFail();
 
         $localCreatedAt = now()->parse($data['local_created_at']);
-        if ($localCreatedAt->lt($grant->issued_at) || $localCreatedAt->gt($grant->expires_at)) {
+        if ($localCreatedAt->lt($grant->issued_at) || $localCreatedAt->gt($grant->expires_at) || $localCreatedAt->gt(now()->addMinutes(5))) {
             throw ValidationException::withMessages([
                 'local_created_at' => 'Waktu transaksi berada di luar masa berlaku offline grant.',
             ]);
         }
+
+        $localIdCollision = Sale::query()->where('local_transaction_id', $data['local_transaction_id'])
+            ->where('pos_device_id', '!=', $device->id)->exists();
+        abort_if($localIdCollision, 409, 'ID transaksi lokal sudah digunakan oleh perangkat lain.');
 
         $existing = Sale::query()
             ->where('pos_device_id', $device->id)
@@ -83,14 +87,16 @@ final class OfflineSyncController
             'local_created_at' => $localCreatedAt->toIso8601String(),
         ]);
 
-        DB::transaction(function () use ($device): void {
-            $locked = PosDevice::query()->whereKey($device->id)->lockForUpdate()->first();
-            $locked->forceFill([
+        if ($sale->wasRecentlyCreated) {
+            DB::transaction(function () use ($device): void {
+                $locked = PosDevice::query()->whereKey($device->id)->lockForUpdate()->first();
+                $locked->forceFill([
                 'pending_transactions_count' => max(0, (int) $locked->pending_transactions_count - 1),
                 'last_sync_at' => now(),
                 'last_seen_at' => now(),
-            ])->save();
-        });
+                ])->save();
+            });
+        }
 
         return response()->json(['sale' => $sale, 'duplicate' => false], $sale->wasRecentlyCreated ? 201 : 200);
     }
