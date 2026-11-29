@@ -121,17 +121,39 @@ export async function createOfflineTransaction({ items, payments, channel, event
         return;
       }
 
+      if (!Array.isArray(items) || items.length < 1 || !Array.isArray(payments) || payments.length < 1) {
+        validationError = new Error('Keranjang dan pembayaran offline wajib diisi.');
+        transaction.abort();
+        return;
+      }
+      if (payments.some(payment => payment.method !== 'cash' || !Number.isFinite(Number(payment.amount)) || Number(payment.amount) < 0)) {
+        validationError = new Error('Mode offline hanya menerima pembayaran tunai dengan nominal yang valid.');
+        transaction.abort();
+        return;
+      }
+
       const nextBootstrap = structuredClone(bootstrap);
       const catalog = new Map(nextBootstrap.catalog.map(product => [Number(product.id), product]));
-
+      const quantities = new Map();
       for (const line of items) {
-        const product = catalog.get(Number(line.product_id));
-        if (!product || Number(product.offline_quantity) < Number(line.quantity)) {
-          validationError = new Error('Kuota offline produk tidak mencukupi: '+(product?.name || line.product_id));
+        const productId = Number(line.product_id);
+        const quantity = Number(line.quantity);
+        if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1) {
+          validationError = new Error('Jumlah produk pada transaksi offline tidak valid.');
           transaction.abort();
           return;
         }
-        product.offline_quantity = Number(product.offline_quantity) - Number(line.quantity);
+        quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+      }
+
+      for (const [productId, quantity] of quantities) {
+        const product = catalog.get(productId);
+        if (!product || Number(product.offline_quantity) < quantity) {
+          validationError = new Error('Kuota offline produk tidak mencukupi: '+(product?.name || productId));
+          transaction.abort();
+          return;
+        }
+        product.offline_quantity = Number(product.offline_quantity) - quantity;
       }
 
       const lines = items.map(line => {
@@ -151,6 +173,11 @@ export async function createOfflineTransaction({ items, payments, channel, event
       });
       const subtotal = lines.reduce((sum, line) => sum + line.line_total, 0);
       const paid = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+      if (!Number.isFinite(paid) || paid < subtotal) {
+        validationError = new Error('Jumlah pembayaran tunai masih kurang dari total transaksi.');
+        transaction.abort();
+        return;
+      }
 
       record = {
         local_transaction_id: localTransactionId,
