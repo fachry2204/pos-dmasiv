@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Customer;
 use App\Models\Location;
+use App\Models\MembershipTier;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -39,6 +41,40 @@ final class SaleCheckoutTest extends TestCase
         $this->assertDatabaseCount('sales', 1);
         $this->assertDatabaseHas('stock_balances', ['product_id' => $this->product->id, 'location_id' => $this->store->id, 'quantity' => 8]);
         $this->assertDatabaseCount('stock_movements', 1);
+    }
+
+    public function test_member_tier_discount_and_points_are_applied_on_checkout(): void
+    {
+        $tier = MembershipTier::query()->create([
+            'name' => 'Silver Test', 'code' => 'SILVER-TEST', 'minimum_points' => 0,
+            'discount_percent' => 10, 'can_earn_points' => true, 'is_active' => true,
+        ]);
+        $customer = Customer::query()->create([
+            'customer_code' => 'CUST-MEMBER-TEST', 'name' => 'Pelanggan Member Test',
+            'phone' => '081200000001', 'is_member' => true, 'membership_tier_id' => $tier->id,
+            'points_balance' => 0, 'is_active' => true,
+        ]);
+
+        $payload = $this->checkoutPayload('POS-TEST-MEMBER-001', 2);
+        $payload['customer_id'] = $customer->id;
+
+        $this->postJson('/api/sales', $payload)
+            ->assertCreated()
+            ->assertJsonPath('subtotal', '20000.00')
+            ->assertJsonPath('membership_discount_amount', '2000.00')
+            ->assertJsonPath('grand_total', '18000.00');
+
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'membership_tier_id' => $tier->id,
+            'membership_discount_amount' => 2000,
+            'grand_total' => 18000,
+            'points_earned' => 1,
+        ]);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'points_balance' => 1]);
+        $this->assertDatabaseHas('customer_points_ledger', [
+            'customer_id' => $customer->id, 'points_change' => 1, 'balance_after' => 1,
+        ]);
     }
 
     public function test_same_idempotency_key_cannot_be_reused_for_a_different_cart(): void
