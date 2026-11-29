@@ -67,9 +67,7 @@ final class OfflineDeviceController
         }
 
         DB::transaction(function () use ($device): void {
-            $request->validate(['confirm_no_pending_transactions' => ['required', 'accepted']]);
-
-        $device->forceFill(['revoked_at' => now()])->save();
+            $device->forceFill(['revoked_at' => now()])->save();
             OfflineGrant::query()->where('pos_device_id', $device->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
             OfflineStockAllocation::query()->where('pos_device_id', $device->id)->where('status', 'active')->update(['status' => 'released']);
         });
