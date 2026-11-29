@@ -2,24 +2,47 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import Login from './pages/Login.vue';
-import { clearSession, currentUser, hydrateSession, isAuthenticated, logout, roles } from './lib/auth';
+import { activateOfflineSession, clearSession, currentUser, hydrateSession, isAuthenticated, logout, roles } from './lib/auth';
+import { getOfflineSession } from './lib/offlineStore';
 
 const route = useRoute();
 const router = useRouter();
 const ready = ref(false);
 const mobileNav = ref(false);
 const sessionError = ref('');
+const offlineMode = ref(false);
+
+async function restoreOfflineSession() {
+  try {
+    const session = await getOfflineSession();
+    if (!session) return false;
+    activateOfflineSession(session.bootstrap.grant.user, session.bootstrap.grant.permissions || []);
+    offlineMode.value = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 onMounted(async () => {
   if (isAuthenticated.value) {
     try { await hydrateSession(); }
-    catch { sessionError.value = 'Sesi berakhir. Silakan masuk kembali.'; clearSession(); }
+    catch {
+      if (!await restoreOfflineSession()) {
+        sessionError.value = 'Sesi berakhir. Silakan masuk kembali.';
+        clearSession();
+      }
+    }
+  } else {
+    await restoreOfflineSession();
   }
   ready.value = true;
   window.addEventListener('pos:unauthorized', handleUnauthorized);
 });
 
-function handleUnauthorized() { clearSession(); }
+async function handleUnauthorized() {
+  if (!await restoreOfflineSession()) clearSession();
+}
 onUnmounted(() => window.removeEventListener('pos:unauthorized', handleUnauthorized));
 
 async function signOut() {
@@ -73,7 +96,7 @@ function navigationGroups() {
         <div class="topbar-left"><button class="icon-button mobile-menu" @click="mobileNav = true">☰</button><div class="breadcrumb"><span>POS-DMASIV</span><b>/</b><strong>{{ route.meta.section || 'Operasional' }}</strong></div></div>
         <div class="topbar-actions"><div class="top-date">◷ <span>{{ new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(new Date()) }}</span></div><button class="icon-button notification" title="Notifikasi">♧<i></i></button><div class="user-menu"><div class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</div><div class="user-info"><b>{{ currentUser?.name || 'Administrator' }}</b><small>{{ roles[0] || 'Pengguna' }}</small></div><button class="logout-button" @click="signOut" title="Keluar">⌄</button></div></div>
       </header>
-      <main class="page-content"><RouterView /></main>
+      <div v-if="offlineMode" class="alert alert-warning offline-session-banner">Mode offline aktif · transaksi tunai disimpan di perangkat dan menunggu sinkronisasi.</div><main class="page-content"><RouterView /></main>
       <footer class="app-footer"><span>© {{ new Date().getFullYear() }} POS-DMASIV</span><span>Inventory • Point of Sale • Event Management</span></footer>
     </div>
   </div>
