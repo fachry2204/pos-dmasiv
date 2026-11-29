@@ -56,6 +56,10 @@ async function loadOfflineBase() {
   if (!isEvent.value && bootstrap.grant.event) throw new Error('Perangkat ini memiliki grant untuk event. Buka halaman Kasir Event.');
 
   offlineMode.value = true;
+  paymentMethod.value = 'cash';
+  customerId.value = '';
+  promotionCode.value = '';
+  voucherCode.value = '';
   offlineBootstrap.value = bootstrap;
   products.value = (bootstrap.catalog || []).map(product => ({
     ...product,
@@ -172,7 +176,8 @@ function resetCart() {
 async function checkoutOffline() {
   if (paymentMethod.value !== 'cash') throw new Error('Mode offline hanya menerima pembayaran tunai.');
   if (customerId.value || promotionCode.value || voucherCode.value) throw new Error('Mode offline tahap ini tidak mendukung member, promosi, atau voucher.');
-  const amount = Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value);
+  const amount = Number(paidAmount.value || totalEstimate.value);
+  if (amount < totalEstimate.value) throw new Error('Jumlah tunai diterima masih kurang dari total transaksi.');
   const record = await createOfflineTransaction({
     channel: props.channel,
     eventId: isEvent.value ? Number(eventId.value) : null,
@@ -216,7 +221,8 @@ async function checkout() {
       }
     }
 
-    const amount = paymentMethod.value === 'cash' ? Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value) : totalEstimate.value;
+    const amount = paymentMethod.value === 'cash' ? Number(paidAmount.value || totalEstimate.value) : totalEstimate.value;
+    if (amount < totalEstimate.value) throw new Error('Jumlah pembayaran masih kurang dari total transaksi.');
     const { data } = await api.post('/sales', {
       idempotency_key: `POS-${crypto.randomUUID()}`,
       channel: props.channel,
