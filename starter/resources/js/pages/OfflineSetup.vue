@@ -32,6 +32,8 @@ const grant = ref({
 
 const selectedDevice = computed(() => devices.value.find(device => String(device.id) === String(selectedDeviceId.value)));
 const selectedEvent = computed(() => events.value.find(event => String(event.id) === String(grant.value.event_id)));
+const toLocalInput = value => { const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+function copyToken() { if (deviceTokenNotice.value) navigator.clipboard?.writeText(deviceTokenNotice.value); }
 
 async function loadData() {
   loading.value = true;
@@ -160,7 +162,7 @@ onMounted(loadData);
     <b>Token perangkat / grant ditampilkan satu kali</b>
     <p>Jangan bagikan token ini. Jika token hilang, daftarkan ulang perangkat atau terbitkan grant baru.</p>
     <textarea readonly :value="deviceTokenNotice" rows="2"></textarea>
-    <button class="btn btn-secondary" @click="navigator.clipboard?.writeText(deviceTokenNotice)">Salin token</button>
+    <button class="btn btn-secondary" @click="copyToken">Salin token</button>
   </div>
 
   <section class="panel offline-setup-panel">
@@ -179,7 +181,7 @@ onMounted(loadData);
       <label>Lokasi<select v-model="allocation.location_id"><option value="">Pilih lokasi</option><option v-for="location in locations" :key="location.id" :value="String(location.id)">{{ location.name }}</option></select></label>
       <label>Produk<select v-model="allocation.product_id"><option value="">Pilih produk</option><option v-for="product in products" :key="product.id" :value="String(product.id)">{{ product.name }} · {{ product.sku }}</option></select></label>
       <label>Jumlah kuota<input v-model.number="allocation.quantity" type="number" min="1"></label>
-      <label>Masa alokasi<input v-model="allocation.expires_at" type="datetime-local" :value="allocation.expires_at.slice(0,16)" @input="allocation.expires_at = new Date($event.target.value).toISOString()"></label>
+      <label>Masa alokasi<input :value="toLocalInput(allocation.expires_at)" type="datetime-local" @input="allocation.expires_at = new Date($event.target.value).toISOString()"></label>
       <div class="form-actions"><button class="btn btn-primary" :disabled="saving || !selectedDeviceId" @click="allocateStock">Simpan alokasi stok</button></div>
     </div>
   </section>
@@ -190,7 +192,7 @@ onMounted(loadData);
       <label>Kasir<select v-model="grant.user_id"><option value="">Pilih kasir</option><option v-for="user in staff" :key="user.id" :value="String(user.id)">{{ user.name }} · {{ user.email }}</option></select></label>
       <label>Lokasi<select v-model="grant.location_id"><option value="">Pilih lokasi</option><option v-for="location in locations" :key="location.id" :value="String(location.id)">{{ location.name }}</option></select></label>
       <label>Event (opsional)<select v-model="grant.event_id"><option value="">POS toko utama</option><option v-for="event in events.filter(item => item.status === 'active')" :key="event.id" :value="String(event.id)">{{ event.name }}</option></select></label>
-      <label>Masa berlaku grant<input v-model="grant.expires_at" type="datetime-local" :value="grant.expires_at.slice(0,16)" @input="grant.expires_at = new Date($event.target.value).toISOString()"></label>
+      <label>Masa berlaku grant<input :value="toLocalInput(grant.expires_at)" type="datetime-local" @input="grant.expires_at = new Date($event.target.value).toISOString()"></label>
       <div class="form-actions"><button class="btn btn-primary" :disabled="saving || !selectedDeviceId" @click="issueOfflineGrant">Terbitkan grant & bootstrap</button></div>
     </div>
     <p class="checkout-note">Untuk grant event, pilih lokasi event yang sesuai dan pastikan kasir sudah ditugaskan pada event tersebut.</p>
