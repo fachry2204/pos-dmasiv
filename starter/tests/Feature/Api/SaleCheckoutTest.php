@@ -5,6 +5,9 @@ namespace Tests\Feature\Api;
 use App\Models\Customer;
 use App\Models\Location;
 use App\Models\MembershipTier;
+use App\Models\PosDevice;
+use App\Models\OfflineStockAllocation;
+use Illuminate\Support\Str;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -41,6 +44,37 @@ final class SaleCheckoutTest extends TestCase
         $this->assertDatabaseCount('sales', 1);
         $this->assertDatabaseHas('stock_balances', ['product_id' => $this->product->id, 'location_id' => $this->store->id, 'quantity' => 8]);
         $this->assertDatabaseCount('stock_movements', 1);
+    }
+
+    public function test_online_checkout_cannot_consume_stock_reserved_for_an_offline_device(): void
+    {
+        $device = PosDevice::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', Str::random(64)),
+            'name' => 'Kasir Offline Reserved',
+            'registered_by' => $this->owner->id,
+        ]);
+        OfflineStockAllocation::query()->create([
+            'pos_device_id' => $device->id,
+            'location_id' => $this->store->id,
+            'product_id' => $this->product->id,
+            'allocated_quantity' => 7,
+            'consumed_quantity' => 0,
+            'status' => 'active',
+            'expires_at' => now()->addHours(12),
+            'created_by' => $this->owner->id,
+        ]);
+
+        $this->postJson('/api/sales', $this->checkoutPayload('POS-TEST-OFFLINE-RESERVED-001', 4))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items']);
+
+        $this->assertDatabaseCount('sales', 0);
+        $this->assertDatabaseHas('stock_balances', [
+            'product_id' => $this->product->id,
+            'location_id' => $this->store->id,
+            'quantity' => 10,
+        ]);
     }
 
     public function test_member_tier_discount_and_points_are_applied_on_checkout(): void
