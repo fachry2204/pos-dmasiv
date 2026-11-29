@@ -77,6 +77,60 @@ final class SaleCheckoutTest extends TestCase
         ]);
     }
 
+    public function test_client_cannot_override_tax_amount_from_checkout_request(): void
+    {
+        $payload = $this->checkoutPayload('POS-TEST-TAX-OVERRIDE-001', 2);
+        $payload['tax_amount'] = 5000;
+
+        $this->postJson('/api/sales', $payload)
+            ->assertCreated()
+            ->assertJsonPath('tax_amount', '0.00')
+            ->assertJsonPath('grand_total', '20000.00');
+
+        $this->assertDatabaseHas('sales', [
+            'idempotency_key' => 'POS-TEST-TAX-OVERRIDE-001',
+            'tax_amount' => 0,
+            'grand_total' => 20000,
+        ]);
+    }
+
+    public function test_non_cash_overpayment_is_rejected_without_stock_mutation(): void
+    {
+        $payload = $this->checkoutPayload('POS-TEST-NONCASH-OVERPAY-001', 2);
+        $payload['payments'] = [['method' => 'qris', 'amount' => 21000]];
+
+        $this->postJson('/api/sales', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['payments']);
+
+        $this->assertDatabaseCount('sales', 0);
+        $this->assertDatabaseHas('stock_balances', [
+            'product_id' => $this->product->id,
+            'location_id' => $this->store->id,
+            'quantity' => 10,
+        ]);
+    }
+
+    public function test_cash_can_cover_change_while_non_cash_payment_cannot_exceed_invoice_total(): void
+    {
+        $payload = $this->checkoutPayload('POS-TEST-MIXED-PAYMENT-001', 2);
+        $payload['payments'] = [
+            ['method' => 'qris', 'amount' => 12000],
+            ['method' => 'cash', 'amount' => 10000],
+        ];
+
+        $this->postJson('/api/sales', $payload)
+            ->assertCreated()
+            ->assertJsonPath('paid_amount', '22000.00')
+            ->assertJsonPath('change_amount', '2000.00');
+
+        $this->assertDatabaseHas('sales', [
+            'idempotency_key' => 'POS-TEST-MIXED-PAYMENT-001',
+            'paid_amount' => 22000,
+            'change_amount' => 2000,
+        ]);
+    }
+
     public function test_same_idempotency_key_cannot_be_reused_for_a_different_cart(): void
     {
         $this->postJson('/api/sales', $this->checkoutPayload('POS-TEST-IDEMPOTENT-002', 1))->assertCreated();
