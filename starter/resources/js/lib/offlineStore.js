@@ -160,7 +160,11 @@ export async function createOfflineTransaction({ items, payments, channel, event
         local_created_at: createdAt,
         channel,
         event_id: eventId,
-        items: items.map(line => ({ product_id: Number(line.product_id), quantity: Number(line.quantity) })),
+        items: items.map(line => {
+          const product = catalog.get(Number(line.product_id));
+          const unitPrice = channel === 'event' && product.event_price !== null ? Number(product.event_price) : Number(product.selling_price);
+          return { product_id: Number(line.product_id), quantity: Number(line.quantity), unit_price: unitPrice };
+        }),
         lines,
         payments: payments.map(payment => ({ method: 'cash', amount: Number(payment.amount) })),
         subtotal,
