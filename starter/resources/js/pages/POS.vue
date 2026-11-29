@@ -206,10 +206,15 @@ async function checkout() {
   saving.value = true;
   error.value = '';
   try {
-    if (offlineMode.value || !await isApiReachable()) {
+    const apiOnline = await isApiReachable();
+    if (!apiOnline) {
       if (!offlineMode.value) await loadOfflineBase();
       await checkoutOffline();
       return;
+    }
+    if (offlineMode.value) {
+      offlineMode.value = false;
+      await loadBase();
     }
 
     const amount = paymentMethod.value === 'cash' ? Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value) : totalEstimate.value;
