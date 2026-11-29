@@ -72,7 +72,7 @@ jobs:
         run: php artisan migrate --seed --force
 
       - name: Run feature tests
-        run: php artisan test
+        run: vendor/bin/phpunit
 
       - name: Install JavaScript dependencies
         run: npm install
