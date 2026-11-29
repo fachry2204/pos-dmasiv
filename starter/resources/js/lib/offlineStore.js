@@ -237,6 +237,17 @@ export async function cleanupSyncedOfflineTransactions() {
 export async function syncPendingOfflineTransactions(api) {
   const credentials = await getOfflineCredentials();
   if (!credentials?.device_token || !credentials?.grant_token) return { synced: 0, pending: await countPendingOfflineTransactions(), needsReview: 0 };
+  const allRows = await listOfflineTransactions();
+  const interruptedCutoff = Date.now() - 2 * 60 * 1000;
+  for (const row of allRows) {
+    if (row.status === 'SYNCING' && row.sync_started_at && new Date(row.sync_started_at).getTime() <= interruptedCutoff) {
+      await updateOfflineTransaction(row.local_transaction_id, {
+        status: 'PENDING',
+        sync_started_at: null,
+        sync_error: 'Proses sinkronisasi sebelumnya terputus. Transaksi akan dicoba kembali.',
+      });
+    }
+  }
   const rows = (await listOfflineTransactions()).filter(row => row.status === 'PENDING');
   let synced = 0;
   let needsReview = 0;
