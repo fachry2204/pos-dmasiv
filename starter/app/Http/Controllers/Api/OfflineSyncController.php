@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\OfflineGrant;
 use App\Models\PosDevice;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Services\SaleCheckoutService;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,7 @@ final class OfflineSyncController
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'payments' => ['required', 'array', 'min:1'],
             'payments.*.method' => ['required', 'in:cash'],
             'payments.*.amount' => ['required', 'numeric', 'min:0'],
@@ -56,6 +58,18 @@ final class OfflineSyncController
         abort_if($localIdCollision, 409, 'ID transaksi lokal sudah digunakan oleh perangkat lain.');
 
         $channel = $grant->event_id ? 'event' : 'store';
+        foreach ($data['items'] as $item) {
+            $product = Product::query()->findOrFail($item['product_id']);
+            $expectedPrice = $channel === 'event' && $product->event_price !== null
+                ? (float) $product->event_price
+                : (float) $product->selling_price;
+            if (round((float) $item['unit_price'], 2) !== round($expectedPrice, 2)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Harga produk '.$product->name.' berubah sejak katalog offline diterbitkan. Transaksi perlu ditinjau Admin.',
+                ]);
+            }
+        }
+
         $payload = [
             'idempotency_key' => 'OFFLINE-'.$device->uuid.'-'.$data['local_transaction_id'],
             'channel' => $channel,
