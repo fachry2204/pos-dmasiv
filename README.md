@@ -13,7 +13,7 @@ Sistem persediaan dan Point of Sale untuk UMKM dengan satu toko utama, stok seme
 ## Status repository
 Repository memiliki kerangka aplikasi Laravel di root (artisan, bootstrap, config, routes, public, composer.json). Source domain dan UI Vue berada di folder starter, dipetakan melalui Composer dan konfigurasi Vite. Migration, seeder role/permission, layar operasional dan feature tests juga sudah disiapkan.
 
-**Status belum production-ready.** Composer install, build Vite, migration MySQL dan feature tests belum berhasil dijalankan dari lingkungan pengerjaan karena koneksi ke registry/GitHub tidak tersedia. Jalankan setup dan QA pada komputer development sebelum penggunaan operasional.
+**Status belum production-ready.** Build frontend, migration MySQL dan feature tests sudah berhasil pada CI terbaru. Tetap jalankan QA operasional dan pengujian printer/perangkat sebelum penggunaan produksi. Desain offline-first POS terdokumentasi di [docs/OFFLINE_FIRST_POS.md](docs/OFFLINE_FIRST_POS.md); implementasi fitur offline belum dimulai.
 
 ## Instalasi lokal
 1. Siapkan PHP 8.3+, Composer 2, Node.js 20+ dan MySQL 8+.
@@ -49,7 +49,7 @@ Segera ganti email dan password contoh dengan kredensial milik sendiri. Jangan c
 Jalankan php artisan test dan npm run build. Gunakan database testing terpisah. Ikuti docs/QA_CHECKLIST.md sebelum produksi.
 
 ## Batasan yang masih dikerjakan
-- Offline POS dan sinkronisasi multi-device.
+- Implementasi offline-first POS dan sinkronisasi multi-device (rancangan tersedia di docs/OFFLINE_FIRST_POS.md).
 - Integrasi printer thermal langsung, auto-cut, dan cash drawer.
 - Pembelian supplier end-to-end.
 - Refund/void dengan approval.
