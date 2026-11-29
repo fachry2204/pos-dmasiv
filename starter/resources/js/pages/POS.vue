@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import api, { errorMessage, money, unwrapPage } from '../lib/api';
 import ReceiptModal from '../components/ReceiptModal.vue';
 import { currentUser } from '../lib/auth';
-import { deletePendingTransaction, listPendingTransactions, savePendingTransaction, updatePendingTransaction } from '../lib/transactionBuffer';
+import { deletePendingTransaction, getPosSnapshot, listPendingTransactions, savePendingTransaction, savePosSnapshot, updatePendingTransaction } from '../lib/transactionBuffer';
 
 const props = defineProps({ channel: { type: String, default: 'store' } });
 const isEvent = computed(() => props.channel === 'event');
@@ -30,8 +30,72 @@ const customer = computed(() => customers.value.find(c => String(c.id) === Strin
 const memberDiscountEstimate = computed(() => customer.value?.is_member ? subtotal.value * Number(customer.value.membership_tier?.discount_percent || 0) / 100 : 0);
 const totalEstimate = computed(() => Math.max(0, subtotal.value - memberDiscountEstimate.value));
 const productPrice = (p) => Number(isEvent.value && p.event_price ? p.event_price : p.selling_price);
-async function loadBase() { loading.value = true; error.value = ''; try { const [p,c,e,l] = await Promise.all([api.get('/products', { params: { per_page: 100 } }), api.get('/customers', { params: { per_page: 100 } }), api.get('/events', { params: { status: 'active', per_page: 100 } }), api.get('/inventory/locations')]); products.value = unwrapPage(p); customers.value = unwrapPage(c); events.value = unwrapPage(e); locations.value = unwrapPage(l); if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || ''); await loadStocks(); } catch (e) { error.value = errorMessage(e); } finally { loading.value = false; } }
-async function loadStocks() { if (!locationId.value) { stocks.value = []; return; } try { const { data } = await api.get('/inventory/summary', { params: { location_id: locationId.value, per_page: 100 } }); stocks.value = unwrapPage({ data }); } catch (e) { error.value = errorMessage(e); } }
+async function loadBase() {
+  loading.value = true;
+  error.value = '';
+  try {
+    const [p, c, e, l] = await Promise.all([
+      api.get('/products', { params: { per_page: 100 } }),
+      api.get('/customers', { params: { per_page: 100 } }),
+      api.get('/events', { params: { status: 'active', per_page: 100 } }),
+      api.get('/inventory/locations'),
+    ]);
+    products.value = unwrapPage(p);
+    customers.value = unwrapPage(c);
+    events.value = unwrapPage(e);
+    locations.value = unwrapPage(l);
+    await savePosSnapshot('pos-base', {
+      products: products.value,
+      customers: customers.value.map(customer => ({
+        id: customer.id,
+        name: customer.name,
+        is_member: customer.is_member,
+        member_number: customer.member_number,
+        membership_tier: customer.membership_tier ? {
+          name: customer.membership_tier.name,
+          discount_percent: customer.membership_tier.discount_percent,
+        } : null,
+      })),
+      events: events.value,
+      locations: locations.value,
+    });
+    if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || '');
+    await loadStocks();
+  } catch (loadError) {
+    try {
+      const snapshot = await getPosSnapshot('pos-base');
+      if (!snapshot) throw loadError;
+      products.value = snapshot.products || [];
+      customers.value = snapshot.customers || [];
+      events.value = snapshot.events || [];
+      locations.value = snapshot.locations || [];
+      if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || '');
+      bufferMessage.value = 'Koneksi server tidak tersedia. Katalog terakhir digunakan dari cache perangkat.';
+      await loadStocks();
+    } catch {
+      error.value = errorMessage(loadError, 'Data POS belum pernah disimpan untuk mode offline. Sambungkan internet dan muat halaman terlebih dahulu.');
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+async function loadStocks() {
+  if (!locationId.value) { stocks.value = []; return; }
+  const snapshotKey = 'stock:' + locationId.value;
+  try {
+    const { data } = await api.get('/inventory/summary', { params: { location_id: locationId.value, per_page: 100 } });
+    stocks.value = unwrapPage({ data });
+    await savePosSnapshot(snapshotKey, stocks.value);
+  } catch (loadError) {
+    const snapshot = await getPosSnapshot(snapshotKey);
+    if (snapshot) {
+      stocks.value = snapshot;
+      bufferMessage.value = 'Stok menampilkan snapshot terakhir. Server akan memvalidasi ketersediaan saat sinkronisasi.';
+    } else {
+      error.value = errorMessage(loadError, 'Data stok lokasi ini belum tersedia untuk mode offline.');
+    }
+  }
+}
 watch([eventId], loadStocks);
 function addProduct(product) { const current = cart.value.find(line => line.product.id === product.id); const available = stockMap.value[product.id] || 0; if (current) { if (current.quantity >= available) { error.value = `Stok ${product.name} tidak mencukupi.`; return; } current.quantity += 1; } else { if (available < 1) return; cart.value.push({ product, quantity: 1 }); } error.value = ''; }
 function addSearchedProduct() { const term = search.value.trim().toLowerCase(); if (!term) return; const match = products.value.find(p => p.is_active && [p.barcode, p.sku].some(value => value && String(value).toLowerCase() === term)); if (match && (stockMap.value[match.id] || 0) > 0) { addProduct(match); search.value = ''; return; } error.value = 'Barcode / SKU tidak ditemukan atau stok lokasi ini kosong.'; }
@@ -55,6 +119,14 @@ async function bufferCheckout(payload) {
   await refreshPendingTransactions();
   resetCheckoutForm();
   bufferMessage.value = 'Transaksi disimpan di buffer perangkat dan menunggu sinkronisasi. Struk akan tersedia setelah server mengonfirmasi transaksi.';
+}
+
+async function discardPending(entry) {
+  if (Number(entry.userId) !== Number(currentUser.value?.id)) return;
+  if (!window.confirm('Hapus transaksi ini dari buffer lokal? Transaksi belum tercatat di server.')) return;
+  await deletePendingTransaction(entry.idempotencyKey);
+  await refreshPendingTransactions();
+  bufferMessage.value = 'Transaksi dihapus dari buffer lokal.';
 }
 
 async function syncPendingTransactions() {
@@ -187,8 +259,11 @@ onUnmounted(() => {
     <div><b>{{ online ? 'Buffer transaksi' : 'Mode offline' }}</b><span>{{ bufferMessage || (pendingTransactions.length + ' transaksi menunggu sinkronisasi.') }}</span><small v-if="pendingTransactions.length">{{ pendingTransactions.length }} transaksi tersimpan di perangkat ini. Stok yang terpakai oleh antrean lokal ditahan pada tampilan kasir.</small></div>
     <button class="btn btn-secondary" :disabled="!online || syncing || !pendingTransactions.some(item => item.status === 'pending' && Number(item.userId) === Number(currentUser?.id))" @click="syncPendingTransactions">{{ syncing ? 'Sinkronisasi…' : 'Sinkronkan sekarang' }}</button>
   </div>
-  <div v-if="pendingTransactions.some(item => item.status === 'needs_attention')" class="alert alert-error">
-    Ada transaksi buffer yang perlu pemeriksaan: {{ pendingTransactions.filter(item => item.status === 'needs_attention').length }} transaksi. Periksa akses akun atau validasi transaksi sebelum mengulang penjualan.
+  <div v-if="pendingTransactions.length" class="buffer-queue">
+    <div v-for="entry in pendingTransactions" :key="entry.idempotencyKey" class="buffer-queue-item">
+      <div><b>{{ entry.idempotencyKey }}</b><small>{{ entry.status === 'needs_attention' ? 'Perlu pemeriksaan' : 'Menunggu sinkronisasi' }} · {{ new Date(entry.createdAt).toLocaleString('id-ID') }}</small><small v-if="entry.lastError">{{ entry.lastError }}</small></div>
+      <button v-if="entry.status === 'needs_attention' && Number(entry.userId) === Number(currentUser?.id)" class="text-button danger-text" @click="discardPending(entry)">Hapus antrean</button>
+    </div>
   </div>
   <div v-if="success" class="checkout-success"><div class="success-check">✓</div><div><b>Transaksi berhasil disimpan</b><p>{{ success.sale_number }} · {{ money(success.grand_total) }} · {{ success.points_earned || 0 }} poin didapat</p></div><button class="btn btn-primary" @click="receiptSaleId = success.id">Cetak struk</button><button class="btn btn-secondary" @click="success = null">Tutup</button></div>
   <div class="pos-layout"><section class="pos-products panel"><div class="pos-context" v-if="isEvent"><label>Event aktif<select v-model="eventId"><option value="">Pilih event</option><option v-for="event in events" :key="event.id" :value="String(event.id)">{{ event.name }} — {{ event.event_code }}</option></select></label><div v-if="!events.length" class="alert alert-warning">Belum ada event aktif. Aktifkan event dan pastikan stok sudah diterima.</div></div><div class="product-search-row"><div class="search-box"><span>⌕</span><input v-model="search" placeholder="Cari produk atau scan barcode…" autofocus @keyup.enter="addSearchedProduct"></div><select v-model="category" class="select-control"><option v-for="item in categories" :key="item">{{ item }}</option></select></div><div class="product-grid-pos"><button v-for="product in filteredProducts" :key="product.id" class="pos-product" @click="addProduct(product)"><div class="pos-product-art">{{ product.name.slice(0,1).toUpperCase() }}</div><div class="pos-product-body"><b>{{ product.name }}</b><small>{{ product.sku }} · {{ stockMap[product.id] }} {{ product.unit }}</small><strong>{{ money(productPrice(product)) }}</strong></div><span class="add-product">＋</span></button><div v-if="!filteredProducts.length" class="empty-state pos-empty">{{ loading ? 'Memuat produk…' : 'Tidak ada produk dengan stok tersedia di lokasi ini.' }}</div></div></section>
