@@ -181,7 +181,6 @@ final class SaleCheckoutService
                         ->where('location_id', $location->id)
                         ->where('product_id', $line['product']->id)
                         ->where('status', 'active')
-                        ->where('expires_at', '>', now())
                         ->selectRaw('COALESCE(SUM(allocated_quantity - consumed_quantity), 0) as remaining')
                         ->value('remaining');
                     $onlineAvailable = $balance
