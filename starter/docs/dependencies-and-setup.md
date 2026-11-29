@@ -1,48 +1,60 @@
-# Setup dan Dependency
+# Setup Lokal POS-DMASIV
 
-## Prasyarat
-- PHP 8.3 atau lebih baru dan ekstensi yang disyaratkan Laravel.
+Repository menyediakan kerangka Laravel 13 di root. Domain code dan UI diletakkan pada folder starter dan dimasukkan ke autoload Composer serta konfigurasi Vite.
+
+## Persyaratan
+- PHP 8.3+ beserta PDO MySQL, OpenSSL, Mbstring, Tokenizer, XML, Ctype, cURL, DOM dan Fileinfo.
 - Composer 2.
-- MySQL 8.0+ atau MariaDB yang kompatibel.
-- Node.js 20.19+ dan npm.
+- Node.js 20+ dan npm.
+- MySQL 8+ (InnoDB).
 
-## Membuat project Laravel
-```bash
-composer create-project laravel/laravel pos-dmasiv "^13.0"
-cd pos-dmasiv
-php artisan install:api
-composer require spatie/laravel-permission
-php artisan vendor:publish --provider="Spatie\\Permission\\PermissionServiceProvider"
-```
+## Langkah instalasi
+Dari root repository jalankan:
+    composer install
+    copy .env.example .env
+    php artisan key:generate
 
-Salin isi folder `starter/` ke root project Laravel yang baru dibuat. Paket starter sengaja tidak menyertakan `composer.json`, `artisan`, `bootstrap/`, `config/`, atau `vendor/` agar skeleton framework utama tidak tertimpa. Gabungkan dependency frontend ke package.json project, lalu jalankan `npm install`.
+Di macOS/Linux, gunakan cp .env.example .env sebagai pengganti copy.
 
-## Aktifkan routing
-Pastikan `bootstrap/app.php` memuat API route di blok `withRouting(...)`:
-```php
-api: __DIR__.'/../routes/api.php',
-```
+Buat database MySQL bernama pos_dmasiv, kemudian atur DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, dan DB_PASSWORD pada .env.
 
-Pastikan middleware alias Spatie tersedia untuk permission/role bila dibutuhkan. Sanctum API token harus diaktifkan dengan `php artisan install:api`.
+Publikasikan migration/config Spatie Permission:
+    php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider" --force
 
-## Konfigurasi database
-Buat database MySQL bernama `pos_dmasiv`, salin `.env.example` menjadi `.env`, isi koneksi database, lalu:
-```bash
-php artisan key:generate
-php artisan migrate --seed
-npm install
-npm run dev
-php artisan serve
-```
+Periksa bahwa migration Spatie tercipta di database/migrations, kemudian:
+    php artisan migrate --seed
+    npm install
+    npm run dev
 
-Buka `http://127.0.0.1:8000`. Buat akun owner pertama secara aman menggunakan Artisan/Tinker atau seeder lokal khusus; jangan menyimpan password owner dalam repository.
+Di terminal lain:
+    php artisan serve
 
-## Endpoint utama
-- `GET /api/health` — health check.
-- `POST /api/login` — login bearer token.
-- `GET /api/me` — detail user, role dan permission.
-- `POST /api/logout` — cabut token.
-- Dashboard, POS, inventory, event, membership, promosi dan riwayat penjualan menggunakan API pada `routes/api.php`.
+Buka http://127.0.0.1:8000.
 
-## Catatan penting
-Folder ini merupakan overlay starter, bukan distribusi Laravel lengkap. Jalankan migration hanya pada database development dahulu. Build Vite, feature test, permission per role, transaksi paralel, printer fisik dan seluruh alur retur wajib diuji sebelum produksi.
+## Membuat akun Owner awal
+Tidak ada password default yang disimpan dalam source code. Buat akun sendiri melalui:
+    php artisan tinker
+
+Kemudian jalankan:
+    $user = App\Models\User::create([
+        'name' => 'Owner',
+        'email' => 'owner@contoh.local',
+        'password' => Illuminate\Support\Facades\Hash::make('GANTI_PASSWORD_KUAT'),
+    ]);
+    $user->assignRole('Owner');
+
+## Menjalankan test dan build
+    php artisan test
+    npm run build
+
+Pastikan ekstensi PDO SQLite terpasang untuk konfigurasi PHPUnit bawaan, atau arahkan environment test ke database test terisolasi. Jangan pernah menjalankan RefreshDatabase terhadap database produksi.
+
+## Catatan struktur
+- starter/app: Eloquent models, API controllers dan domain services.
+- starter/database/seeders: role, permission, data awal.
+- starter/database/migrations: skema domain POS.
+- starter/resources: Vue 3, router, API client, style dan receipt.
+- starter/tests: feature tests.
+- Root database/migrations: migrasi framework dan wrapper skema domain.
+
+Migration Spatie Permission dipublikasikan sesudah composer install; migration pengguna/sesi/cache/queue/Sanctum dan domain POS sudah ada di repository.
