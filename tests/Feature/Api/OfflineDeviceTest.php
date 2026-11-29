@@ -335,4 +335,26 @@ final class OfflineDeviceTest extends TestCase
         ]);
     }
 
+
+    public function test_device_with_stale_zero_pending_report_cannot_be_revoked_normally(): void
+    {
+        $device = PosDevice::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', Str::random(64)),
+            'name' => 'Kasir Lama Tidak Aktif',
+            'registered_by' => $this->owner->id,
+            'pending_transactions_count' => 0,
+            'last_pending_report_at' => now()->subMinutes(16),
+        ]);
+
+        $this->patchJson('/api/offline/devices/'.$device->id.'/revoke')
+            ->assertStatus(409)
+            ->assertJsonPath('pending_transactions_count', 0);
+
+        $this->assertDatabaseHas('pos_devices', [
+            'id' => $device->id,
+            'revoked_at' => null,
+        ]);
+    }
+
 }
