@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import api, { errorMessage, unwrapPage, dateTime, money } from '../lib/api';
 import { getOfflineCredentials, saveOfflineBootstrap, saveOfflineCredentials } from '../lib/offlineStore';
 
@@ -32,6 +32,7 @@ const grant = ref({
 
 const selectedDevice = computed(() => devices.value.find(device => String(device.id) === String(selectedDeviceId.value)));
 const selectedEvent = computed(() => events.value.find(event => String(event.id) === String(grant.value.event_id)));
+watch(() => grant.value.event_id, () => { if (selectedEvent.value?.location_id) grant.value.location_id = String(selectedEvent.value.location_id); });
 const toLocalInput = value => { const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 function copyToken() { if (deviceTokenNotice.value) navigator.clipboard?.writeText(deviceTokenNotice.value); }
 
