@@ -2,45 +2,129 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import api, { errorMessage, money, unwrapPage } from '../lib/api';
 import ReceiptModal from '../components/ReceiptModal.vue';
+import {
+  createOfflineTransaction,
+  getOfflineBootstrap,
+  getOfflineCredentials,
+  getOfflineSession,
+  countPendingOfflineTransactions,
+  saveOfflineBootstrap,
+} from '../lib/offlineStore';
 
 const props = defineProps({ channel: { type: String, default: 'store' } });
 const isEvent = computed(() => props.channel === 'event');
 const products = ref([]); const stocks = ref([]); const customers = ref([]); const events = ref([]); const locations = ref([]);
 const eventId = ref(''); const search = ref(''); const category = ref('Semua'); const cart = ref([]); const customerId = ref(''); const promotionCode = ref(''); const voucherCode = ref(''); const paymentMethod = ref('cash'); const paidAmount = ref(0); const notes = ref(''); const loading = ref(false); const saving = ref(false); const error = ref(''); const success = ref(null); const receiptSaleId = ref(null);
+const offlineMode = ref(false); const offlineBootstrap = ref(null); const pendingCount = ref(0); const offlineReceipt = ref(null);
 const selectedEvent = computed(() => events.value.find(e => String(e.id) === String(eventId.value)));
-const locationId = computed(() => isEvent.value ? selectedEvent.value?.location_id : locations.value.find(l => l.type === 'main_store')?.id);
+const locationId = computed(() => offlineMode.value ? offlineBootstrap.value?.grant?.location?.id : (isEvent.value ? selectedEvent.value?.location_id : locations.value.find(l => l.type === 'main_store')?.id));
 const categories = computed(() => ['Semua', ...new Set(products.value.map(p => p.category?.name).filter(Boolean))]);
-const stockMap = computed(() => Object.fromEntries(stocks.value.map(row => [row.product_id, Number(row.quantity) - Number(row.reserved_quantity)])));
+const stockMap = computed(() => Object.fromEntries(stocks.value.map(row => [row.product_id, Number(row.quantity) - Number(row.reserved_quantity || 0)])));
 const filteredProducts = computed(() => products.value.filter(p => p.is_active && (!search.value || `${p.name} ${p.sku} ${p.barcode || ''}`.toLowerCase().includes(search.value.toLowerCase())) && (category.value === 'Semua' || p.category?.name === category.value) && (stockMap.value[p.id] || 0) > 0));
 const cartCount = computed(() => cart.value.reduce((sum, line) => sum + line.quantity, 0));
 const subtotal = computed(() => cart.value.reduce((sum, line) => sum + line.quantity * Number(isEvent.value && line.product.event_price ? line.product.event_price : line.product.selling_price), 0));
 const customer = computed(() => customers.value.find(c => String(c.id) === String(customerId.value)));
-const memberDiscountEstimate = computed(() => customer.value?.is_member ? subtotal.value * Number(customer.value.membership_tier?.discount_percent || 0) / 100 : 0);
+const memberDiscountEstimate = computed(() => !offlineMode.value && customer.value?.is_member ? subtotal.value * Number(customer.value.membership_tier?.discount_percent || 0) / 100 : 0);
 const totalEstimate = computed(() => Math.max(0, subtotal.value - memberDiscountEstimate.value));
 const productPrice = (p) => Number(isEvent.value && p.event_price ? p.event_price : p.selling_price);
+
+async function isApiReachable() {
+  if (!navigator.onLine) return false;
+  try {
+    await api.get('/health', { timeout: 4000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function refreshOfflineBootstrap() {
+  const credentials = await getOfflineCredentials();
+  if (!credentials?.device_token || !credentials?.grant_token) return;
+  const { data } = await api.post('/offline/bootstrap', {
+    device_uuid: credentials.device_uuid,
+    grant_token: credentials.grant_token,
+  }, { headers: { 'X-POS-Device-Token': credentials.device_token } });
+  await saveOfflineBootstrap(data);
+}
+
+async function loadOfflineBase() {
+  const session = await getOfflineSession();
+  if (!session) throw new Error('Perangkat belum memiliki offline grant yang aktif. Hubungkan ke server dan atur perangkat pada menu Perangkat Offline.');
+  const bootstrap = session.bootstrap;
+  if (isEvent.value && !bootstrap.grant.event) throw new Error('Perangkat ini memiliki grant POS toko, bukan POS event.');
+  if (!isEvent.value && bootstrap.grant.event) throw new Error('Perangkat ini memiliki grant untuk event. Buka halaman Kasir Event.');
+
+  offlineMode.value = true;
+  offlineBootstrap.value = bootstrap;
+  products.value = (bootstrap.catalog || []).map(product => ({
+    ...product,
+    is_active: true,
+    category: null,
+  }));
+  customers.value = [];
+  locations.value = [bootstrap.grant.location];
+  events.value = bootstrap.grant.event ? [bootstrap.grant.event] : [];
+  eventId.value = bootstrap.grant.event ? String(bootstrap.grant.event.id) : '';
+  stocks.value = products.value.map(product => ({
+    product_id: product.id,
+    quantity: Number(product.offline_quantity),
+    reserved_quantity: 0,
+  }));
+  pendingCount.value = await countPendingOfflineTransactions();
+}
+
 async function loadBase() {
   loading.value = true;
   error.value = '';
   try {
+    if (!await isApiReachable()) {
+      await loadOfflineBase();
+      return;
+    }
+
     const [p, c, e, l] = await Promise.all([
       api.get('/products', { params: { per_page: 100 } }),
       api.get('/customers', { params: { per_page: 100 } }),
       isEvent.value ? api.get('/events', { params: { status: 'active', per_page: 100 } }) : Promise.resolve({ data: [] }),
       api.get('/inventory/locations'),
     ]);
+    offlineMode.value = false;
+    offlineBootstrap.value = null;
     products.value = unwrapPage(p);
     customers.value = unwrapPage(c);
     events.value = unwrapPage(e);
     locations.value = unwrapPage(l);
     if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || '');
+    try { await refreshOfflineBootstrap(); } catch { /* A grant is optional for online-only POS devices. */ }
     await loadStocks();
+    pendingCount.value = await countPendingOfflineTransactions();
   } catch (loadError) {
-    error.value = errorMessage(loadError);
+    try {
+      await loadOfflineBase();
+      error.value = 'Server tidak dapat dijangkau. POS berjalan dengan katalog dan kuota offline tersimpan.';
+    } catch (offlineError) {
+      error.value = errorMessage(loadError, offlineError.message);
+    }
   } finally {
     loading.value = false;
   }
 }
+
 async function loadStocks() {
+  if (offlineMode.value) {
+    const bootstrap = await getOfflineBootstrap();
+    if (bootstrap) {
+      offlineBootstrap.value = bootstrap;
+      products.value = (bootstrap.catalog || []).map(product => ({ ...product, is_active: true, category: null }));
+      stocks.value = products.value.map(product => ({
+        product_id: product.id,
+        quantity: Number(product.offline_quantity),
+        reserved_quantity: 0,
+      }));
+    }
+    return;
+  }
   if (!locationId.value) { stocks.value = []; return; }
   try {
     const { data } = await api.get('/inventory/summary', { params: { location_id: locationId.value, per_page: 100 } });
@@ -49,17 +133,85 @@ async function loadStocks() {
     error.value = errorMessage(loadError);
   }
 }
-watch([eventId], loadStocks);
-function addProduct(product) { const current = cart.value.find(line => line.product.id === product.id); const available = stockMap.value[product.id] || 0; if (current) { if (current.quantity >= available) { error.value = `Stok ${product.name} tidak mencukupi.`; return; } current.quantity += 1; } else { if (available < 1) return; cart.value.push({ product, quantity: 1 }); } error.value = ''; }
-function addSearchedProduct() { const term = search.value.trim().toLowerCase(); if (!term) return; const match = products.value.find(p => p.is_active && [p.barcode, p.sku].some(value => value && String(value).toLowerCase() === term)); if (match && (stockMap.value[match.id] || 0) > 0) { addProduct(match); search.value = ''; return; } error.value = 'Barcode / SKU tidak ditemukan atau stok lokasi ini kosong.'; }
-function setQty(line, value) { const available = stockMap.value[line.product.id] || 0; line.quantity = Math.max(1, Math.min(Number(value) || 1, available)); }
+
+watch([eventId], () => { if (!offlineMode.value) loadStocks(); });
+function addProduct(product) {
+  const current = cart.value.find(line => line.product.id === product.id);
+  const available = stockMap.value[product.id] || 0;
+  if (current) {
+    if (current.quantity >= available) { error.value = `Stok/kuota ${product.name} tidak mencukupi.`; return; }
+    current.quantity += 1;
+  } else {
+    if (available < 1) return;
+    cart.value.push({ product, quantity: 1 });
+  }
+  error.value = '';
+}
+function addSearchedProduct() {
+  const term = search.value.trim().toLowerCase();
+  if (!term) return;
+  const match = products.value.find(p => p.is_active && [p.barcode, p.sku].some(value => value && String(value).toLowerCase() === term));
+  if (match && (stockMap.value[match.id] || 0) > 0) { addProduct(match); search.value = ''; return; }
+  error.value = 'Barcode / SKU tidak ditemukan atau kuota stok lokasi ini kosong.';
+}
+function setQty(line, value) {
+  const available = stockMap.value[line.product.id] || 0;
+  line.quantity = Math.max(1, Math.min(Number(value) || 1, available));
+}
 function removeLine(id) { cart.value = cart.value.filter(line => line.product.id !== id); }
+
+function resetCart() {
+  cart.value = [];
+  customerId.value = '';
+  promotionCode.value = '';
+  voucherCode.value = '';
+  notes.value = '';
+  paidAmount.value = 0;
+}
+
+async function checkoutOffline() {
+  if (paymentMethod.value !== 'cash') throw new Error('Mode offline hanya menerima pembayaran tunai.');
+  if (customerId.value || promotionCode.value || voucherCode.value) throw new Error('Mode offline tahap ini tidak mendukung member, promosi, atau voucher.');
+  const amount = Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value);
+  const record = await createOfflineTransaction({
+    channel: props.channel,
+    eventId: isEvent.value ? Number(eventId.value) : null,
+    items: cart.value.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+    payments: [{ method: 'cash', amount }],
+  });
+  offlineReceipt.value = {
+    ...record,
+    lines: cart.value.map(line => ({
+      name: line.product.name,
+      quantity: line.quantity,
+      unit_price: productPrice(line.product),
+      total: productPrice(line.product) * line.quantity,
+    })),
+  };
+  success.value = {
+    id: record.local_transaction_id,
+    sale_number: record.receipt_code,
+    grand_total: record.grand_total,
+    points_earned: 0,
+    offline: true,
+  };
+  resetCart();
+  await loadStocks();
+  pendingCount.value = await countPendingOfflineTransactions();
+}
+
 async function checkout() {
   if (!cart.value.length) { error.value = 'Keranjang masih kosong.'; return; }
   if (isEvent.value && !eventId.value) { error.value = 'Pilih event yang aktif terlebih dahulu.'; return; }
   saving.value = true;
   error.value = '';
   try {
+    if (offlineMode.value || !await isApiReachable()) {
+      if (!offlineMode.value) await loadOfflineBase();
+      await checkoutOffline();
+      return;
+    }
+
     const amount = paymentMethod.value === 'cash' ? Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value) : totalEstimate.value;
     const { data } = await api.post('/sales', {
       idempotency_key: `POS-${crypto.randomUUID()}`,
@@ -74,19 +226,29 @@ async function checkout() {
     });
     success.value = data;
     receiptSaleId.value = data.id;
-    cart.value = [];
-    customerId.value = '';
-    promotionCode.value = '';
-    voucherCode.value = '';
-    notes.value = '';
-    paidAmount.value = 0;
+    resetCart();
     await loadStocks();
+    try { await refreshOfflineBootstrap(); } catch { /* Keep the previous valid offline snapshot if refresh is unavailable. */ }
   } catch (checkoutError) {
-    error.value = errorMessage(checkoutError);
+    error.value = errorMessage(checkoutError, checkoutError.message || 'Transaksi gagal diproses.');
   } finally {
     saving.value = false;
   }
 }
+
+function printOfflineReceipt() {
+  if (!offlineReceipt.value) return;
+  const receipt = offlineReceipt.value;
+  const rows = receipt.lines.map(line => `<tr><td>${line.name} × ${line.quantity}</td><td style="text-align:right">${money(line.total)}</td></tr>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Struk Offline ${receipt.receipt_code}</title><style>body{font:12px monospace;width:280px;margin:12px auto;color:#111}h2,p{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse;margin:12px 0}td{padding:4px 0;border-bottom:1px dashed #aaa}.total{font-weight:bold;border-top:1px solid #111;padding-top:8px}.notice{border:1px dashed #111;padding:6px;text-align:center;margin-top:12px}</style></head><body><h2>POS-DMASIV</h2><p>STRUK PENJUALAN</p><p>${receipt.created_at}</p><p>${receipt.receipt_code}</p><table>${rows}</table><p class="total">TOTAL: ${money(receipt.grand_total)}</p><p>TUNAI: ${money(receipt.paid_amount)}</p><p>KEMBALI: ${money(receipt.change_amount)}</p><div class="notice">OFFLINE — BELUM TERSINKRONISASI</div><p>Simpan struk ini sampai transaksi tersinkronisasi.</p></body></html>`;
+  const printWindow = window.open('', '_blank', 'width=360,height=640');
+  if (!printWindow) { error.value = 'Izinkan pop-up browser untuk mencetak struk offline.'; return; }
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
 onMounted(loadBase);
 </script>
 
