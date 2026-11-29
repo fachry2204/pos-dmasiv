@@ -88,6 +88,6 @@ final class OfflineSyncController
             });
         }
 
-        return response()->json(['sale' => $sale, 'duplicate' => false], $sale->wasRecentlyCreated ? 201 : 200);
+        return response()->json(['sale' => $sale, 'duplicate' => ! $sale->wasRecentlyCreated], $sale->wasRecentlyCreated ? 201 : 200);
     }
 }
