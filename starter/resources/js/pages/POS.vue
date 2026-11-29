@@ -33,6 +33,24 @@ const productPrice = (p) => Number(isEvent.value && p.event_price ? p.event_pric
 async function loadBase() {
   loading.value = true;
   error.value = '';
+  if (!online.value) {
+    try {
+      const snapshot = await getPosSnapshot('pos-base');
+      if (!snapshot) throw new Error('Data POS belum pernah disimpan untuk mode offline.');
+      products.value = snapshot.products || [];
+      customers.value = snapshot.customers || [];
+      events.value = snapshot.events || [];
+      locations.value = snapshot.locations || [];
+      if (isEvent.value && !eventId.value) eventId.value = String(events.value[0]?.id || '');
+      bufferMessage.value = 'Mode offline aktif. Katalog terakhir digunakan dari cache perangkat.';
+      await loadStocks();
+    } catch (offlineError) {
+      error.value = errorMessage(offlineError, 'Data POS belum pernah disimpan untuk mode offline. Sambungkan internet dan muat halaman terlebih dahulu.');
+    } finally {
+      loading.value = false;
+    }
+    return;
+  }
   try {
     const [p, c, e, l] = await Promise.all([
       api.get('/products', { params: { per_page: 100 } }),
@@ -82,6 +100,18 @@ async function loadBase() {
 async function loadStocks() {
   if (!locationId.value) { stocks.value = []; return; }
   const snapshotKey = 'stock:' + locationId.value;
+  if (!online.value) {
+    try {
+      const snapshot = await getPosSnapshot(snapshotKey);
+      if (!snapshot) throw new Error('Data stok lokasi ini belum tersedia untuk mode offline.');
+      stocks.value = snapshot;
+      return;
+    } catch (offlineError) {
+      error.value = errorMessage(offlineError, 'Data stok lokasi ini belum tersedia untuk mode offline.');
+      stocks.value = [];
+      return;
+    }
+  }
   try {
     const { data } = await api.get('/inventory/summary', { params: { location_id: locationId.value, per_page: 100 } });
     stocks.value = unwrapPage({ data });
