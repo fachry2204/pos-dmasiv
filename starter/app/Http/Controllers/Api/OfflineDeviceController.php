@@ -59,10 +59,20 @@ final class OfflineDeviceController
     {
         $this->authorizeManagement($request);
 
-        if ($device->pending_transactions_count > 0 || ! $device->last_pending_report_at || $device->last_pending_report_at->lt(now()->subMinutes(15))) {
+        $data = $request->validate([
+            'force_lost_device' => ['sometimes', 'accepted'],
+            'confirm_pending_transactions_reconciled' => ['required_if:force_lost_device,true', 'accepted'],
+            'reason' => ['required_if:force_lost_device,true', 'string', 'min:10', 'max:1000'],
+        ]);
+        $reportIsStale = ! $device->last_pending_report_at || $device->last_pending_report_at->lt(now()->subMinutes(15));
+        $hasPending = (int) $device->pending_transactions_count > 0;
+        $forceLostDevice = (bool) ($data['force_lost_device'] ?? false);
+
+        if (($hasPending || $reportIsStale) && ! $forceLostDevice) {
             return response()->json([
-                'message' => 'Pencabutan ditolak: perangkat masih memiliki transaksi pending atau laporan terakhirnya sudah kedaluwarsa. Hubungkan perangkat, kirim heartbeat, dan rekonsiliasi antrean terlebih dahulu.',
+                'message' => 'Pencabutan normal ditolak: perangkat masih memiliki transaksi pending atau laporan terakhirnya sudah kedaluwarsa. Untuk perangkat hilang, gunakan konfirmasi admin dan alasan pencabutan.',
                 'pending_transactions_count' => $device->pending_transactions_count,
+                'last_pending_report_at' => $device->last_pending_report_at,
             ], 409);
         }
 
