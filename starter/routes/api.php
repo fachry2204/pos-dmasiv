@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\OfflineDeviceController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MembershipTierController;
 use App\Http\Controllers\Api\VoucherController;
@@ -25,7 +26,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
-    Route::get('/dashboard', DashboardController::class);\n\n    Route::get('/offline/devices', [OfflineDeviceController::class, 'index']);\n    Route::post('/offline/devices', [OfflineDeviceController::class, 'store']);\n    Route::patch('/offline/devices/{device}/revoke', [OfflineDeviceController::class, 'revoke']);\n    Route::post('/offline/devices/{device}/heartbeat', [OfflineDeviceController::class, 'heartbeat']);\n    Route::get('/offline/monitoring', [OfflineDeviceController::class, 'monitoring']);
+    Route::get('/dashboard', DashboardController::class);
+
+    Route::get('/offline/devices', [OfflineDeviceController::class, 'index']);
+    Route::post('/offline/devices', [OfflineDeviceController::class, 'store']);
+    Route::patch('/offline/devices/{device}/revoke', [OfflineDeviceController::class, 'revoke']);
+    Route::post('/offline/devices/{device}/heartbeat', [OfflineDeviceController::class, 'heartbeat']);
+    Route::get('/offline/monitoring', [OfflineDeviceController::class, 'monitoring']);
 
     Route::apiResource('products', ProductController::class)->only(['index', 'show', 'store', 'update']);
     Route::get('/categories', [CategoryController::class, 'index']);
