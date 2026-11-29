@@ -311,11 +311,18 @@ export async function syncPendingOfflineTransactions(api) {
   }
 
   await cleanupSyncedOfflineTransactions();
-  const summary = {
-    synced,
-    pending: await countPendingOfflineTransactions(),
-    needsReview,
-  };
+  const pending = await countPendingOfflineTransactions();
+  if (credentials.device_id) {
+    try {
+      await api.post('/offline/devices/'+credentials.device_id+'/heartbeat', {
+        pending_transactions_count: pending,
+        last_sync_at: new Date().toISOString(),
+      }, { headers: { 'X-POS-Device-Token': credentials.device_token } });
+    } catch {
+      // A failed heartbeat must never delete or discard local queue entries.
+    }
+  }
+  const summary = { synced, pending, needsReview };
   window.dispatchEvent(new CustomEvent('pos:offline-sync', { detail: summary }));
   return summary;
 }
