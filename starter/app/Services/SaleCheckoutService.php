@@ -140,11 +140,31 @@ final class SaleCheckoutService
                 $membershipDiscountCents = array_sum($this->allocateDiscount($lines, $membershipDiscountCents, $allProductIds));
                 $promotionDiscountCents = array_sum($promotionAllocations ?? []);
                 $discountCents = array_sum($lineDiscounts);
-                $taxCents = $this->toCents((float) ($data['tax_amount'] ?? 0));
+                // Tax remains zero until a server-managed tax setting is configured.
+                $taxCents = 0;
                 $grandTotalCents = max(0, $subtotalCents - $discountCents + $taxCents);
                 $paidCents = 0;
-                foreach ($data['payments'] as $payment) $paidCents += $this->toCents((float) $payment['amount']);
-                if ($paidCents < $grandTotalCents) throw ValidationException::withMessages(['payments' => 'Jumlah pembayaran masih kurang.']);
+                $cashPaidCents = 0;
+                $nonCashPaidCents = 0;
+                foreach ($data['payments'] as $payment) {
+                    $amountCents = $this->toCents((float) $payment['amount']);
+                    $paidCents += $amountCents;
+                    if ($payment['method'] === 'cash') {
+                        $cashPaidCents += $amountCents;
+                    } else {
+                        $nonCashPaidCents += $amountCents;
+                    }
+                }
+                if ($nonCashPaidCents > $grandTotalCents) {
+                    throw ValidationException::withMessages(['payments' => 'Pembayaran non-tunai tidak boleh melebihi total transaksi.']);
+                }
+                if ($paidCents < $grandTotalCents) {
+                    throw ValidationException::withMessages(['payments' => 'Jumlah pembayaran masih kurang.']);
+                }
+                $changeCents = max(0, $paidCents - $grandTotalCents);
+                if ($changeCents > $cashPaidCents) {
+                    throw ValidationException::withMessages(['payments' => 'Kembalian hanya dapat diberikan dari pembayaran tunai.']);
+                }
 
                 // Lock every balance in stable product order before deducting any stock.
                 foreach ($productIds as $productId) {
@@ -172,7 +192,7 @@ final class SaleCheckoutService
                     'membership_discount_amount' => $this->fromCents($membershipDiscountCents),
                     'promotion_discount_amount' => $this->fromCents($promotionDiscountCents),
                     'tax_amount' => $this->fromCents($taxCents), 'grand_total' => $this->fromCents($grandTotalCents),
-                    'paid_amount' => $this->fromCents($paidCents), 'change_amount' => $this->fromCents($paidCents - $grandTotalCents),
+                    'paid_amount' => $this->fromCents($paidCents), 'change_amount' => $this->fromCents($changeCents),
                     'promotion_code' => $promotion?->code, 'voucher_code' => $voucher?->code,
                     'customer_name_snapshot' => $customer?->name, 'member_number_snapshot' => $customer?->member_number,
                     'notes' => $data['notes'] ?? null, 'completed_at' => now(),
@@ -258,7 +278,6 @@ final class SaleCheckoutService
             'customer_id' => isset($data['customer_id']) ? (int) $data['customer_id'] : null,
             'promotion_code' => Str::upper(trim((string) ($data['promotion_code'] ?? ''))),
             'voucher_code' => Str::upper(trim((string) ($data['voucher_code'] ?? ''))),
-            'tax_amount' => number_format((float) ($data['tax_amount'] ?? 0), 2, '.', ''),
             'notes' => (string) ($data['notes'] ?? ''), 'items' => $items, 'payments' => $payments,
         ];
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
