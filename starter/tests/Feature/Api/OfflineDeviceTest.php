@@ -246,6 +246,7 @@ final class OfflineDeviceTest extends TestCase
             'name' => 'Kasir Cadangan',
             'registered_by' => $this->owner->id,
             'pending_transactions_count' => 0,
+            'last_pending_report_at' => now(),
         ]);
 
         $this->patchJson('/api/offline/devices/'.$device->id.'/revoke')
