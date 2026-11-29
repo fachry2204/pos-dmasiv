@@ -3,6 +3,9 @@
 namespace Tests\Feature\Api;
 
 use App\Models\PosDevice;
+use App\Models\Location;
+use App\Models\Product;
+use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -52,6 +55,55 @@ final class OfflineDeviceTest extends TestCase
             ->assertJsonPath('summary.registered_devices', 1)
             ->assertJsonPath('summary.devices_with_pending', 1)
             ->assertJsonPath('summary.pending_transactions_last_reported', 3);
+    }
+
+    public function test_offline_stock_quota_cannot_exceed_free_stock_at_a_location(): void
+    {
+        $device = PosDevice::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'device_token_hash' => hash('sha256', Str::random(64)),
+            'name' => 'Kasir Kuota',
+            'registered_by' => $this->owner->id,
+        ]);
+        $location = Location::query()->create([
+            'code' => 'STORE-OFFLINE-TEST',
+            'name' => 'Gudang Offline Test',
+            'type' => 'main_store',
+            'is_active' => true,
+        ]);
+        $product = Product::query()->create([
+            'sku' => 'OFFLINE-QUOTA-001',
+            'name' => 'Produk Kuota',
+            'unit' => 'pcs',
+            'cost_price' => 1000,
+            'selling_price' => 2000,
+            'low_stock_threshold' => 1,
+            'is_active' => true,
+        ]);
+        DB::table('stock_balances')->insert([
+            'product_id' => $product->id,
+            'location_id' => $location->id,
+            'quantity' => 10,
+            'reserved_quantity' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->postJson('/api/offline/devices/'.$device->id.'/allocations', [
+            'location_id' => $location->id,
+            'product_id' => $product->id,
+            'quantity' => 7,
+            'expires_at' => now()->addHours(12)->toISOString(),
+        ])->assertCreated()->assertJsonPath('allocated_quantity', 7);
+
+        $this->postJson('/api/offline/devices/'.$device->id.'/allocations', [
+            'location_id' => $location->id,
+            'product_id' => $product->id,
+            'quantity' => 3,
+            'expires_at' => now()->addHours(12)->toISOString(),
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseCount('offline_stock_allocations', 1);
     }
 
     public function test_device_with_reported_pending_transactions_cannot_be_revoked(): void
