@@ -121,6 +121,43 @@ final class OfflineDeviceTest extends TestCase
             ->assertJsonPath('catalog.0.id', $product->id)
             ->assertJsonPath('catalog.0.offline_quantity', 6)
             ->assertJsonPath('offline_payment_methods.0', 'cash');
+
+        $localTransactionId = (string) Str::uuid();
+        $syncPayload = [
+            'device_uuid' => $device->uuid,
+            'local_transaction_id' => $localTransactionId,
+            'local_created_at' => now()->addSeconds(5)->toIso8601String(),
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 2000]],
+        ];
+
+        $this->withHeaders([
+            'X-POS-Device-Token' => $deviceToken,
+            'X-POS-Offline-Grant' => $grantToken,
+        ])->postJson('/api/offline/sync', $syncPayload)
+            ->assertCreated()
+            ->assertJsonPath('sale.source', 'offline')
+            ->assertJsonPath('sale.local_transaction_id', $localTransactionId);
+
+        $this->assertDatabaseHas('sales', [
+            'local_transaction_id' => $localTransactionId,
+            'pos_device_id' => $device->id,
+            'source' => 'offline',
+        ]);
+        $this->assertDatabaseHas('offline_stock_allocations', [
+            'pos_device_id' => $device->id,
+            'product_id' => $product->id,
+            'consumed_quantity' => 1,
+        ]);
+
+        $this->withHeaders([
+            'X-POS-Device-Token' => $deviceToken,
+            'X-POS-Offline-Grant' => $grantToken,
+        ])->postJson('/api/offline/sync', $syncPayload)
+            ->assertOk()
+            ->assertJsonPath('duplicate', true);
+
+        $this->assertDatabaseCount('sales', 1);
     }
 
     public function test_offline_stock_quota_cannot_exceed_free_stock_at_a_location(): void
