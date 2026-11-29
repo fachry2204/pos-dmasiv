@@ -55,16 +55,6 @@ final class OfflineSyncController
             ->where('pos_device_id', '!=', $device->id)->exists();
         abort_if($localIdCollision, 409, 'ID transaksi lokal sudah digunakan oleh perangkat lain.');
 
-        $existing = Sale::query()
-            ->where('pos_device_id', $device->id)
-            ->where('local_transaction_id', $data['local_transaction_id'])
-            ->with(['items', 'payments', 'location', 'event', 'posDevice'])
-            ->first();
-
-        if ($existing) {
-            return response()->json(['sale' => $existing, 'duplicate' => true], 200);
-        }
-
         $channel = $grant->event_id ? 'event' : 'store';
         $payload = [
             'idempotency_key' => 'OFFLINE-'.$device->uuid.'-'.$data['local_transaction_id'],
