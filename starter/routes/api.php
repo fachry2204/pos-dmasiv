@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\PromotionController;
+use App\Http\Controllers\Api\PurchaseController;
+use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\StaffController;
@@ -38,6 +40,16 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/inventory/low-stock', [InventoryController::class, 'lowStock']);
     Route::post('/inventory/adjustments', [StockAdjustmentController::class, 'store']);
     Route::get('/inventory/movements', [StockAdjustmentController::class, 'movements']);
+
+    Route::get('/suppliers', [SupplierController::class, 'index']);
+    Route::post('/suppliers', [SupplierController::class, 'store']);
+    Route::patch('/suppliers/{supplier}', [SupplierController::class, 'update']);
+    Route::get('/purchases', [PurchaseController::class, 'index']);
+    Route::post('/purchases', [PurchaseController::class, 'store']);
+    Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
+    Route::post('/purchases/{purchase}/receive', [PurchaseController::class, 'receive']);
+    Route::post('/purchases/{purchase}/cancel', [PurchaseController::class, 'cancel']);
+    Route::get('/products/{product}/purchase-prices', [PurchaseController::class, 'productPriceHistory'])->whereNumber('product');
 
     Route::get('/transfers', [StockTransferController::class, 'index']);
     Route::post('/transfers', [StockTransferController::class, 'store']);

@@ -51,7 +51,7 @@ Jalankan php artisan test dan npm run build. Gunakan database testing terpisah. 
 ## Batasan yang masih dikerjakan
 - Implementasi offline-first POS dan sinkronisasi multi-device (rancangan tersedia di docs/OFFLINE_FIRST_POS.md).
 - Integrasi printer thermal langsung, auto-cut, dan cash drawer.
-- Pembelian supplier end-to-end.
+- Retur barang ke supplier dan pencatatan hutang/pembayaran ke supplier (pencatatan supplier dan barang masuk sudah tersedia).
 - Refund sebagian (partial refund). Void penuh dengan persetujuan supervisor sudah tersedia di halaman Transaksi.
 - Biaya operasional dan laporan laba-rugi bersih (laporan laba kotor per produk, kategori, event, sales dan hari sudah tersedia di menu Laporan Laba).
 - Feature tests lengkap untuk seluruh role, promosi, loyalty points, closing event dan race condition.

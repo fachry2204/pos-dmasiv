@@ -38,6 +38,8 @@ function navigationGroups() {
     { label: 'Inventory', items: [
       { title: 'Produk', path: '/products', icon: '▤' },
       { title: 'Stok Gudang', path: '/inventory', icon: '▥' },
+      { title: 'Barang Masuk', path: '/purchases', icon: '⇩' },
+      { title: 'Supplier', path: '/suppliers', icon: '◫' },
       { title: 'Transfer Stok', path: '/transfers', icon: '⇄' },
     ] },
     { label: 'Event Management', items: [
