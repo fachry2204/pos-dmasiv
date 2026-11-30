@@ -5,6 +5,7 @@ import Login from './pages/Login.vue';
 import { clearSession, currentUser, hydrateSession, isAuthenticated, logout, permissions, roles } from './lib/auth';
 import api from './lib/api';
 
+const planeSrc = '/brand/plane.webp';
 const route = useRoute();
 const router = useRouter();
 const ready = ref(false);
@@ -67,7 +68,7 @@ function navigationGroups() {
   <div v-else class="app-shell">
     <div v-if="mobileNav" class="mobile-scrim" @click="mobileNav = false"></div>
     <aside class="sidebar" :class="{ 'sidebar-open': mobileNav }">
-      <div class="brand-lockup"><div class="brand-mark">P</div><div><strong>POS-DMASIV</strong><small>UMKM MANAGEMENT</small></div><button class="mobile-close" @click="mobileNav = false">×</button></div>
+      <div class="brand-lockup"><div class="brand-mark"><img :src="planeSrc" alt="" class="brand-plane"></div><div><strong>POS-DMASIV</strong><small>UMKM MANAGEMENT</small></div><button class="mobile-close" @click="mobileNav = false">×</button></div>
       <div class="store-chip"><span class="online-dot"></span><span><b>Toko Utama</b><small>Operasional aktif</small></span><span class="chevron">⌄</span></div>
       <nav class="side-nav">
         <div v-for="group in navigationGroups()" :key="group.label" class="nav-group">
@@ -84,6 +85,7 @@ function navigationGroups() {
         <div class="topbar-left"><button class="icon-button mobile-menu" @click="mobileNav = true">☰</button><div class="breadcrumb"><span>POS-DMASIV</span><b>/</b><strong>{{ route.meta.section || 'Operasional' }}</strong></div></div>
         <div class="topbar-actions"><div class="top-date">◷ <span>{{ new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(new Date()) }}</span></div><div class="notif-wrap"><button class="icon-button notification" title="Notifikasi" @click="notifOpen = !notifOpen">♧<i v-if="notif.total" class="notif-badge">{{ notif.total > 99 ? '99+' : notif.total }}</i></button><div v-if="notifOpen" class="notif-panel"><div class="notif-head"><b>Perlu perhatian</b><small>{{ notif.total }} hal</small></div><p v-if="!notif.total" class="notif-empty">Tidak ada yang perlu ditindaklanjuti.</p><template v-if="notif.sections.low_stock?.count"><div class="notif-group"><b>Stok menipis ({{ notif.sections.low_stock.count }})</b><RouterLink to="/inventory" @click="notifOpen = false">Lihat stok gudang →</RouterLink><div v-for="row in notif.sections.low_stock.items" :key="row.sku + row.location_name" class="notif-row"><span>{{ row.product_name }} <small>{{ row.location_name }}</small></span><b class="text-red">{{ row.quantity - row.reserved_quantity }} / min {{ row.low_stock_threshold }}</b></div></div></template><template v-if="notif.sections.overdue_payables?.count"><div class="notif-group"><b>Hutang jatuh tempo ({{ notif.sections.overdue_payables.count }})</b><RouterLink to="/payables" @click="notifOpen = false">Buka hutang supplier →</RouterLink><div v-for="row in notif.sections.overdue_payables.items" :key="row.id" class="notif-row"><span>{{ row.supplier_name }} <small>{{ row.purchase_number }}</small></span><b class="text-red">{{ Math.round(row.outstanding).toLocaleString('id-ID') }}</b></div></div></template><template v-if="notif.sections.open_stock_counts?.count"><div class="notif-group"><b>Stok opname belum selesai ({{ notif.sections.open_stock_counts.count }})</b><RouterLink to="/stock-counts" @click="notifOpen = false">Lanjutkan opname →</RouterLink></div></template></div></div><div class="user-menu"><div class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</div><div class="user-info"><b>{{ currentUser?.name || 'Administrator' }}</b><small>{{ roles[0] || 'Pengguna' }}</small></div><button class="logout-button" @click="signOut" title="Keluar">⌄</button></div></div>
       </header>
+      <div class="deco" aria-hidden="true"><img :src="planeSrc" alt="" class="deco-plane"><svg class="deco-swirl" viewBox="0 0 900 700" preserveAspectRatio="none" aria-hidden="true"><path d="M40 600 C 160 540, 220 640, 300 590 S 420 470, 480 520 S 560 640, 640 560 S 780 380, 720 280 S 560 220, 600 330 S 720 430, 860 320" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M120 120 C 220 60, 300 160, 260 220 S 140 240, 170 160 S 300 20, 420 80" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg></div>
       <main class="page-content"><RouterView /></main>
       <footer class="app-footer"><span>© {{ new Date().getFullYear() }} POS-DMASIV</span><span>Inventory • Point of Sale • Event Management</span></footer>
     </div>
@@ -94,13 +96,22 @@ function navigationGroups() {
 .notif-wrap { position: relative; }
 .notification { position: relative; }
 .notif-badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d54e60; color: #fff; font-size: 9px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
-.notif-panel { position: absolute; right: 0; top: calc(100% + 10px); width: 340px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid #eaecf3; border-radius: 12px; box-shadow: 0 18px 50px #11142d26; padding: 14px; z-index: 60; text-align: left; }
+.notif-panel { position: absolute; right: 0; top: calc(100% + 10px); width: 340px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid #F6E7E9; border-radius: 12px; box-shadow: 0 18px 50px #11142d26; padding: 14px; z-index: 60; text-align: left; }
 .notif-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-.notif-head b { font-size: 12px; color: #262d4b; }
-.notif-head small, .notif-empty { color: #9ba1b3; font-size: 10px; }
-.notif-group { border-top: 1px solid #f0f1f6; padding: 10px 0; display: grid; gap: 6px; }
+.notif-head b { font-size: 12px; color: #562128; }
+.notif-head small, .notif-empty { color: #CF7F8A; font-size: 10px; }
+.notif-group { border-top: 1px solid #F8EEEF; padding: 10px 0; display: grid; gap: 6px; }
 .notif-group > b { font-size: 10px; color: #4c5672; }
-.notif-group > a { font-size: 9px; color: #6d4bd4; font-weight: 700; }
+.notif-group > a { font-size: 9px; color: #D44B5D; font-weight: 700; }
 .notif-row { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; color: #4c5672; }
 .notif-row small { display: block; color: #a0a6b6; font-size: 8px; }
+</style>
+
+<style scoped>
+.brand-plane { width: 22px; height: 22px; object-fit: contain; filter: brightness(0) invert(1); }
+.deco { position: fixed; right: -160px; top: 80px; width: 760px; height: 620px; pointer-events: none; z-index: 0; color: #B3122E; }
+.deco-plane { position: absolute; right: 40px; top: 40px; width: 420px; opacity: .07; transform: rotate(-14deg); filter: saturate(1.2); }
+.deco-swirl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: .09; }
+.page-content, .topbar { position: relative; z-index: 1; }
+.topbar { z-index: 20; }
 </style>
