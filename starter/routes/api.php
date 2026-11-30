@@ -54,6 +54,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/purchases/{purchase}/receive', [PurchaseController::class, 'receive']);
     Route::post('/purchases/{purchase}/cancel', [PurchaseController::class, 'cancel']);
     Route::post('/purchases/{purchase}/payments', [PurchaseController::class, 'pay']);
+    Route::post('/purchases/{purchase}/returns', [PurchaseController::class, 'returnItems']);
     Route::get('/supplier-payables', [PurchaseController::class, 'payables']);
     Route::get('/products/{product}/purchase-prices', [PurchaseController::class, 'productPriceHistory'])->whereNumber('product');
 
@@ -105,4 +106,5 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/sales', [SaleController::class, 'store']);
     Route::get('/sales/{sale}', [SaleController::class, 'show']);
     Route::post('/sales/{sale}/void', [SaleController::class, 'void'])->middleware('throttle:10,1');
+    Route::post('/sales/{sale}/refunds', [SaleController::class, 'refund'])->middleware('throttle:20,1');
 });

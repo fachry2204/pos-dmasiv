@@ -105,7 +105,7 @@ final class PurchaseController
     {
         abort_unless($request->user()->can('purchases.manage'), 403);
         $invoices = Purchase::query()->with(['supplier:id,code,name'])
-            ->where('status', 'received')->whereColumn('paid_amount', '<', 'grand_total')
+            ->where('status', 'received')->whereRaw('paid_amount + returned_amount < grand_total')
             ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $request->integer('supplier_id')))
             ->orderByRaw('CASE WHEN due_date IS NULL THEN 1 ELSE 0 END')->orderBy('due_date')->orderBy('id')
             ->get()
@@ -113,8 +113,8 @@ final class PurchaseController
                 'id' => $p->id, 'purchase_number' => $p->purchase_number, 'supplier_id' => $p->supplier_id,
                 'supplier_name' => $p->supplier?->name, 'supplier_invoice_number' => $p->supplier_invoice_number,
                 'purchase_date' => $p->purchase_date, 'due_date' => $p->due_date,
-                'grand_total' => (float) $p->grand_total, 'paid_amount' => (float) $p->paid_amount,
-                'outstanding' => round((float) $p->grand_total - (float) $p->paid_amount, 2),
+                'grand_total' => (float) $p->grand_total, 'paid_amount' => (float) $p->paid_amount, 'returned_amount' => (float) $p->returned_amount,
+                'outstanding' => round((float) $p->grand_total - (float) $p->paid_amount - (float) $p->returned_amount, 2),
                 'overdue' => $p->due_date !== null && $p->due_date->lt(now()->startOfDay()),
             ]);
         $bySupplier = $invoices->groupBy('supplier_id')->map(fn ($rows) => [
@@ -127,5 +127,17 @@ final class PurchaseController
             'total_overdue' => round($invoices->where('overdue', true)->sum('outstanding'), 2),
             'by_supplier' => $bySupplier, 'invoices' => $invoices->values(),
         ]);
+    }
+
+    public function returnItems(Request $request, Purchase $purchase, \App\Services\PurchaseReturnService $service): JsonResponse
+    {
+        abort_unless($request->user()->can('purchases.manage'), 403);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.purchase_item_id' => ['required', 'integer', 'distinct', 'exists:purchase_items,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+        ]);
+        return response()->json($service->return($purchase, $data['items'], trim($data['reason']), $request->user()->id), 201);
     }
 }

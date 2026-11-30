@@ -22,7 +22,7 @@ final class SupplierPaymentService
                 throw ValidationException::withMessages(['status' => 'Pembayaran hanya dapat dicatat untuk barang masuk yang sudah diterima.']);
             }
             $amountCents = (int) round((float) $data['amount'] * 100);
-            $outstandingCents = (int) round((float) $locked->grand_total * 100) - (int) round((float) $locked->paid_amount * 100);
+            $outstandingCents = (int) round((float) $locked->grand_total * 100) - (int) round((float) $locked->paid_amount * 100) - (int) round((float) $locked->returned_amount * 100);
             if ($amountCents < 1) {
                 throw ValidationException::withMessages(['amount' => 'Jumlah pembayaran harus lebih dari nol.']);
             }

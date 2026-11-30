@@ -54,6 +54,19 @@ async function receive(row) {
   if (!confirm(`Terima barang ${row.purchase_number}? Stok akan bertambah dan harga modal diperbarui.`)) return;
   try { await api.post(`/purchases/${row.id}/receive`); notice.value = `${row.purchase_number} diterima.`; detail.value = null; await load(); } catch (e) { error.value = errorMessage(e); }
 }
+/* Retur ke supplier */
+const returnLines = ref({}); const returnReason = ref(''); const returnSaving = ref(false); const showReturn = ref(false);
+function openReturn() { showReturn.value = true; returnLines.value = Object.fromEntries((detail.value.items || []).map(i => [i.id, 0])); returnReason.value = ''; }
+const returnLeft = (item) => Number(item.quantity) - Number(item.returned_quantity || 0);
+async function submitReturn() {
+  returnSaving.value = true; error.value = '';
+  try {
+    const items = Object.entries(returnLines.value).filter(([, q]) => Number(q) > 0).map(([id, q]) => ({ purchase_item_id: Number(id), quantity: Number(q) }));
+    const { data } = await api.post(`/purchases/${detail.value.id}/returns`, { reason: returnReason.value, items });
+    notice.value = `Retur ${money(data.amount)} tercatat. Stok keluar dan hutang supplier berkurang.`;
+    showReturn.value = false; detail.value = (await api.get(`/purchases/${detail.value.id}`)).data; await load();
+  } catch (e) { error.value = errorMessage(e); } finally { returnSaving.value = false; }
+}
 async function cancel(row) {
   if (!confirm(`Batalkan draft ${row.purchase_number}?`)) return;
   try { await api.post(`/purchases/${row.id}/cancel`); notice.value = `${row.purchase_number} dibatalkan.`; detail.value = null; await load(); } catch (e) { error.value = errorMessage(e); }
@@ -101,6 +114,14 @@ onMounted(load);
     <div class="table-wrap"><table><thead><tr><th>Produk</th><th class="align-right">Qty</th><th class="align-right">Harga beli</th><th class="align-right">Jumlah</th></tr></thead><tbody><tr v-for="item in detail.items" :key="item.id"><td><b>{{ item.product?.name }}</b><small class="sub-cell">{{ item.product?.sku }}</small></td><td class="align-right">{{ item.quantity }}</td><td class="align-right">{{ money(item.unit_cost) }}</td><td class="align-right">{{ money(item.line_total) }}</td></tr></tbody></table></div>
     <div class="cart-totals"><div><span>Subtotal</span><b>{{ money(detail.subtotal) }}</b></div><div><span>Diskon faktur</span><b class="discount-value">-{{ money(detail.discount_amount) }}</b></div><div class="grand-total"><span>Total</span><strong>{{ money(detail.grand_total) }}</strong></div></div>
     <p v-if="detail.received_at" class="helper-text">Diterima {{ dateOnly(detail.received_at) }} oleh {{ detail.receiver?.name || '—' }}</p>
+    <div v-if="detail.status === 'received' && !showReturn" class="modal-actions"><button class="btn btn-secondary" @click="openReturn">Retur ke Supplier</button></div>
+    <div v-if="showReturn" class="form-divider"></div>
+    <form v-if="showReturn" @submit.prevent="submitReturn"><p class="section-subtitle">Retur ke supplier</p>
+      <div class="table-wrap"><table><thead><tr><th>Produk</th><th class="align-right">Bisa diretur</th><th class="align-right">Jumlah retur</th></tr></thead><tbody><tr v-for="item in detail.items" :key="item.id"><td><b>{{ item.product?.name }}</b></td><td class="align-right">{{ returnLeft(item) }}</td><td class="align-right"><input v-model.number="returnLines[item.id]" class="table-input" type="number" min="0" :max="returnLeft(item)" :disabled="returnLeft(item) < 1"></td></tr></tbody></table></div>
+      <label style="display:flex;flex-direction:column;gap:6px;margin-top:12px">Alasan retur<textarea v-model="returnReason" rows="2" required minlength="5" maxlength="500" style="width:100%"></textarea></label>
+      <p class="helper-text">Nilai retur dihitung dari harga beli bersih (setelah diskon faktur) dan mengurangi hutang ke supplier.</p>
+      <div class="modal-actions"><button type="button" class="btn btn-secondary" @click="showReturn = false">Batal</button><button class="btn btn-primary" :disabled="returnSaving">{{ returnSaving ? 'Memproses…' : 'Kirim Retur' }}</button></div>
+    </form>
     <div v-if="detail.status === 'draft'" class="modal-actions"><button class="btn btn-secondary danger-text" @click="cancel(detail)">Batalkan Draft</button><button class="btn btn-primary" @click="receive(detail)">Terima Barang</button></div>
   </section></div>
 </template>

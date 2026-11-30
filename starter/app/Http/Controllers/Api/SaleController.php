@@ -6,6 +6,8 @@ use App\Models\Sale;
 use App\Models\User;
 use App\Services\SaleCheckoutService;
 use App\Services\SaleVoidService;
+use App\Services\SaleRefundService;
+use App\Services\SupervisorApproval;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +88,23 @@ final class SaleController
             }
         }
         return response()->json($service->void($sale, $actor, $approver, trim($data['reason'])));
+    }
+
+    public function refund(Request $request, Sale $sale, SaleRefundService $service): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->can('sales.void') || $sale->cashier_id === $actor->id || $sale->sales_person_id === $actor->id, 403);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'method' => ['required', 'in:cash,transfer,debit,credit,qris,other'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.sale_item_id' => ['required', 'integer', 'distinct', 'exists:sale_items,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'approver_email' => [$actor->can('sales.void') ? 'nullable' : 'required', 'email'],
+            'approver_password' => ['nullable', 'required_with:approver_email', 'string'],
+        ]);
+        $approver = SupervisorApproval::resolve($actor, $data, 'sales.void');
+        return response()->json($service->refund($sale, $data['items'], $data['method'], trim($data['reason']), $actor, $approver), 201);
     }
 
     public function show(Request $request, Sale $sale): JsonResponse
