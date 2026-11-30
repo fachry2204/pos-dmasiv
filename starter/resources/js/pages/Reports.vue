@@ -68,16 +68,16 @@ onMounted(async () => {
       <div><small>Omzet bersih</small><b>{{ money(summary.revenue) }}</b><small class="sub-cell">{{ summary.transactions || 0 }} transaksi · rata-rata {{ money(summary.average_transaction) }}</small></div>
       <div><small>HPP (harga modal)</small><b>{{ money(summary.cost) }}</b><small class="sub-cell">{{ summary.quantity || 0 }} unit terjual</small></div>
       <div><small>Laba kotor</small><b :class="marginClass(summary.margin_percent)">{{ money(summary.gross_profit) }}</b><small class="sub-cell">Margin {{ Number(summary.margin_percent || 0).toFixed(1) }}%</small></div>
-      <div><small>Diskon diberikan</small><b class="discount-value">{{ money(summary.discount) }}</b><small class="sub-cell" v-if="summary.voided_count">{{ summary.voided_count }} transaksi dibatalkan ({{ money(summary.voided_amount) }})</small></div>
+      <div><small>Biaya operasional</small><b class="discount-value">{{ money(summary.operating_expenses) }}</b><small class="sub-cell">Dari menu Biaya Operasional</small></div><div><small>Laba bersih</small><b :class="marginClass(summary.net_margin_percent)">{{ money(summary.net_profit) }}</b><small class="sub-cell">Margin bersih {{ Number(summary.net_margin_percent || 0).toFixed(1) }}%</small></div><div><small>Diskon diberikan</small><b class="discount-value">{{ money(summary.discount) }}</b><small class="sub-cell" v-if="summary.voided_count">{{ summary.voided_count }} transaksi dibatalkan ({{ money(summary.voided_amount) }})</small></div>
     </div>
   </section>
   <section class="panel">
     <div class="toolbar"><div class="quick-range"><button v-for="group in groups" :key="group.value" :class="{ active: groupBy === group.value }" :aria-pressed="groupBy === group.value" @click="setGroup(group.value)">{{ group.label }}</button></div><div class="toolbar-spacer"></div><span class="muted-count">{{ rows.length }} baris</span></div>
     <div class="table-wrap"><table>
-      <thead><tr><th class="capitalize">{{ groupLabel }}</th><th class="align-right">Qty</th><th class="align-right">Transaksi</th><th class="align-right">Omzet Bersih</th><th class="align-right">HPP</th><th class="align-right">Laba Kotor</th><th class="align-right">Margin</th></tr></thead>
+      <thead><tr><th class="capitalize">{{ groupLabel }}</th><th class="align-right">Qty</th><th class="align-right">Transaksi</th><th class="align-right">Omzet Bersih</th><th class="align-right">HPP</th><th class="align-right">Laba Kotor</th><th class="align-right">Margin</th><th v-if="groupBy === 'event'" class="align-right">Biaya Event</th><th v-if="groupBy === 'event'" class="align-right">Laba Bersih</th></tr></thead>
       <tbody>
-        <tr v-if="loading"><td colspan="7" class="table-empty">Menghitung laporan…</td></tr>
-        <tr v-else-if="!rows.length"><td colspan="7" class="table-empty">Belum ada penjualan pada periode ini.</td></tr>
+        <tr v-if="loading"><td colspan="9" class="table-empty">Menghitung laporan…</td></tr>
+        <tr v-else-if="!rows.length"><td colspan="9" class="table-empty">Belum ada penjualan pada periode ini.</td></tr>
         <tr v-for="row in rows" v-else :key="String(row.id)">
           <td><b>{{ row.label }}</b><small v-if="row.code" class="sub-cell">{{ row.code }}</small><div class="profit-bar" :style="{ width: `${Math.abs(row.gross_profit) / maxProfit * 100}%` }" :class="{ 'profit-bar-negative': row.gross_profit < 0 }"></div></td>
           <td class="align-right">{{ row.quantity }}</td>
@@ -85,7 +85,7 @@ onMounted(async () => {
           <td class="align-right">{{ money(row.revenue) }}</td>
           <td class="align-right">{{ money(row.cost) }}</td>
           <td class="align-right strong-cell" :class="marginClass(row.margin_percent)">{{ money(row.gross_profit) }}</td>
-          <td class="align-right" :class="marginClass(row.margin_percent)">{{ Number(row.margin_percent).toFixed(1) }}%</td>
+          <td class="align-right" :class="marginClass(row.margin_percent)">{{ Number(row.margin_percent).toFixed(1) }}%</td><td v-if="groupBy === 'event'" class="align-right">{{ money(row.operating_expenses) }}</td><td v-if="groupBy === 'event'" class="align-right strong-cell" :class="Number(row.net_profit) < 0 ? 'text-red' : 'text-green'">{{ money(row.net_profit) }}</td>
         </tr>
       </tbody>
     </table></div>

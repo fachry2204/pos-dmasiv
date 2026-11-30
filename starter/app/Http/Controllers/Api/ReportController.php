@@ -32,6 +32,14 @@ final class ReportController
 
         $rows = $this->grouped($this->itemsQuery($filters, $from, $to), $groupBy)->get()
             ->map(fn ($row) => $this->withProfit((array) $row))->values();
+        if ($groupBy === 'event') {
+            $expensesByEvent = $this->expensesQuery($filters, $from, $to)->selectRaw('event_id, SUM(amount) as total')
+                ->groupBy('event_id')->pluck('total', 'event_id');
+            $rows = $rows->map(function (array $row) use ($expensesByEvent): array {
+                $expenses = round((float) ($expensesByEvent[$row['id']] ?? 0), 2);
+                return [...$row, 'operating_expenses' => $expenses, 'net_profit' => round($row['gross_profit'] - $expenses, 2)];
+            })->values();
+        }
 
         if (($filters['format'] ?? 'json') === 'csv') {
             return $this->csv($rows->all(), $groupBy, $from, $to);
@@ -44,12 +52,17 @@ final class ReportController
         )->first();
         $voided = (array) $this->salesQuery($filters, $from, $to, 'void')
             ->selectRaw('COUNT(*) as count, COALESCE(SUM(grand_total), 0) as amount')->first();
+        $expenses = round((float) $this->expensesQuery($filters, $from, $to)->sum('amount'), 2);
+        $gross = $this->withProfit($totals);
 
         return response()->json([
             'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
             'group_by' => $groupBy,
             'summary' => [
-                ...$this->withProfit($totals),
+                ...$gross,
+                'operating_expenses' => $expenses,
+                'net_profit' => round($gross['gross_profit'] - $expenses, 2),
+                'net_margin_percent' => $gross['revenue'] > 0 ? round(($gross['gross_profit'] - $expenses) / $gross['revenue'] * 100, 2) : 0,
                 'average_transaction' => (int) $totals['transactions'] > 0 ? round((float) $totals['revenue'] / (int) $totals['transactions'], 2) : 0,
                 'voided_count' => (int) $voided['count'], 'voided_amount' => round((float) $voided['amount'], 2),
             ],
@@ -63,6 +76,18 @@ final class ReportController
             ->whereBetween('sales.completed_at', [$from, $to])
             ->when($filters['channel'] ?? null, fn ($q, $channel) => $q->where('sales.channel', $channel))
             ->when($filters['event_id'] ?? null, fn ($q, $eventId) => $q->where('sales.event_id', $eventId));
+    }
+
+    /**
+     * Expenses tied to an event count only toward that event; expenses without an
+     * event are store overhead. Channel/event filters narrow them the same way.
+     */
+    private function expensesQuery(array $filters, Carbon $from, Carbon $to): Builder
+    {
+        return DB::table('expenses')->whereBetween('expense_date', [$from->toDateString(), $to->toDateString()])
+            ->when(($filters['channel'] ?? null) === 'event', fn ($q) => $q->whereNotNull('event_id'))
+            ->when(($filters['channel'] ?? null) === 'store', fn ($q) => $q->whereNull('event_id'))
+            ->when($filters['event_id'] ?? null, fn ($q, $eventId) => $q->where('event_id', $eventId));
     }
 
     private function itemsQuery(array $filters, Carbon $from, Carbon $to): Builder

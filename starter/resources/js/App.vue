@@ -47,7 +47,7 @@ function navigationGroups() {
     ] },
     { label: 'Customer & Member', items: [{ title: 'Pelanggan', path: '/customers', icon: '♙' }] },
     { label: 'Marketing', items: [{ title: 'Promosi & Voucher', path: '/promotions', icon: '◇' }] },
-    { label: 'Finance & Reports', items: [{ title: 'Laporan Laba', path: '/reports', icon: '▨' }] },
+    { label: 'Finance & Reports', items: [{ title: 'Biaya Operasional', path: '/expenses', icon: '▭' }, { title: 'Laporan Laba', path: '/reports', icon: '▨' }] },
   ];
 }
 </script>

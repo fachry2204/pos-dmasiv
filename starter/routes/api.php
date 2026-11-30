@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\StockAdjustmentController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EventController;
+use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\EventClosingController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InventoryController;
@@ -78,6 +79,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/vouchers', [VoucherController::class, 'store']);
 
     Route::get('/reports/profit', [ReportController::class, 'profit']);
+    Route::get('/expenses', [ExpenseController::class, 'index']);
+    Route::post('/expenses', [ExpenseController::class, 'store']);
+    Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy']);
 
     Route::get('/sales', [SaleController::class, 'index']);
     Route::post('/sales/quote', [SaleController::class, 'quote'])->middleware('throttle:120,1');
