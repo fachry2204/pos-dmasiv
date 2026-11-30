@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Services\PurchaseService;
+use App\Services\SupplierPaymentService;
+use App\Models\PurchasePayment;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -36,6 +39,7 @@ final class PurchaseController
             'location_id' => ['required', 'integer', 'exists:locations,id'],
             'supplier_invoice_number' => ['nullable', 'string', 'max:80'],
             'purchase_date' => ['required', 'date', 'before_or_equal:today'],
+            'due_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string'],
             'receive_now' => ['sometimes', 'boolean'], 'update_cost_price' => ['sometimes', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
@@ -80,5 +84,48 @@ final class PurchaseController
             'last_unit_cost' => (float) $group->first()->unit_cost, 'last_purchase_date' => $group->first()->purchase_date,
         ])->values();
         return response()->json(['by_supplier' => $bySupplier, 'history' => $rows]);
+    }
+
+    public function pay(Request $request, Purchase $purchase, SupplierPaymentService $service): JsonResponse
+    {
+        abort_unless($request->user()->can('purchases.manage'), 403);
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999'],
+            'method' => ['required', 'in:cash,transfer,debit,credit,qris,other'],
+            'reference_number' => ['nullable', 'string', 'max:100'],
+            'paid_at' => ['nullable', 'date', 'before_or_equal:now'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+        $payment = $service->pay($purchase, $data, $request->user()->id);
+        return response()->json($payment->load('creator:id,name'), 201);
+    }
+
+    /** Open supplier invoices (received, not fully paid) with totals per supplier. */
+    public function payables(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('purchases.manage'), 403);
+        $invoices = Purchase::query()->with(['supplier:id,code,name'])
+            ->where('status', 'received')->whereColumn('paid_amount', '<', 'grand_total')
+            ->when($request->filled('supplier_id'), fn ($q) => $q->where('supplier_id', $request->integer('supplier_id')))
+            ->orderByRaw('CASE WHEN due_date IS NULL THEN 1 ELSE 0 END')->orderBy('due_date')->orderBy('id')
+            ->get()
+            ->map(fn (Purchase $p) => [
+                'id' => $p->id, 'purchase_number' => $p->purchase_number, 'supplier_id' => $p->supplier_id,
+                'supplier_name' => $p->supplier?->name, 'supplier_invoice_number' => $p->supplier_invoice_number,
+                'purchase_date' => $p->purchase_date, 'due_date' => $p->due_date,
+                'grand_total' => (float) $p->grand_total, 'paid_amount' => (float) $p->paid_amount,
+                'outstanding' => round((float) $p->grand_total - (float) $p->paid_amount, 2),
+                'overdue' => $p->due_date !== null && $p->due_date->lt(now()->startOfDay()),
+            ]);
+        $bySupplier = $invoices->groupBy('supplier_id')->map(fn ($rows) => [
+            'supplier_id' => $rows->first()['supplier_id'], 'supplier_name' => $rows->first()['supplier_name'],
+            'invoices' => $rows->count(), 'outstanding' => round($rows->sum('outstanding'), 2),
+            'overdue' => round($rows->where('overdue', true)->sum('outstanding'), 2),
+        ])->sortByDesc('outstanding')->values();
+        return response()->json([
+            'total_outstanding' => round($invoices->sum('outstanding'), 2),
+            'total_overdue' => round($invoices->where('overdue', true)->sum('outstanding'), 2),
+            'by_supplier' => $bySupplier, 'invoices' => $invoices->values(),
+        ]);
     }
 }

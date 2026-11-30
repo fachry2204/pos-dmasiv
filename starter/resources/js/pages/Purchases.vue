@@ -6,7 +6,7 @@ const purchases = ref([]); const suppliers = ref([]); const products = ref([]); 
 const loading = ref(false); const saving = ref(false); const error = ref(''); const notice = ref(''); const statusFilter = ref('');
 const modal = ref(false); const detail = ref(null);
 const today = () => new Date().toLocaleDateString('en-CA');
-const blank = () => ({ supplier_id: '', location_id: locations.value.find(l => l.type === 'main_store')?.id || '', supplier_invoice_number: '', purchase_date: today(), discount_amount: 0, notes: '', update_cost_price: true, items: [] });
+const blank = () => ({ supplier_id: '', location_id: locations.value.find(l => l.type === 'main_store')?.id || '', supplier_invoice_number: '', purchase_date: today(), due_date: '', discount_amount: 0, notes: '', update_cost_price: true, items: [] });
 const form = ref(blank()); const pick = ref({ product_id: '', quantity: 1, unit_cost: 0 });
 const storeLocations = computed(() => locations.value.filter(l => l.type === 'main_store'));
 const subtotal = computed(() => form.value.items.reduce((s, i) => s + i.quantity * Number(i.unit_cost || 0), 0));
@@ -41,7 +41,7 @@ async function save(receiveNow) {
   saving.value = true; error.value = '';
   try {
     const { data } = await api.post('/purchases', {
-      ...form.value, supplier_id: Number(form.value.supplier_id), location_id: Number(form.value.location_id),
+      ...form.value, due_date: form.value.due_date || null, supplier_id: Number(form.value.supplier_id), location_id: Number(form.value.location_id),
       discount_amount: Number(form.value.discount_amount || 0), receive_now: receiveNow,
       idempotency_key: `PB-${crypto.randomUUID()}`,
     });
@@ -81,6 +81,7 @@ onMounted(load);
       <label>Diterima di<select v-model="form.location_id" required><option v-for="l in storeLocations" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
       <label>No. faktur supplier<input v-model="form.supplier_invoice_number" maxlength="80" placeholder="Opsional"></label>
       <label>Tanggal faktur<input v-model="form.purchase_date" type="date" :max="today()" required></label>
+      <label>Jatuh tempo<input v-model="form.due_date" type="date" :min="form.purchase_date" placeholder="Kosongkan jika tunai"></label>
     </div>
     <div class="form-divider"></div><p class="section-subtitle">Barang</p>
     <div class="add-line"><select v-model="pick.product_id" @change="onPickProduct"><option value="">Pilih produk</option><option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }} — {{ p.sku }}</option></select><input v-model.number="pick.quantity" type="number" min="1" style="width:80px" title="Qty"><input v-model.number="pick.unit_cost" type="number" min="0" style="width:120px" title="Harga beli per unit"><button type="button" class="btn btn-secondary" @click="addLine">Tambah</button></div>

@@ -45,7 +45,7 @@ final class PurchaseService
                     'purchase_number' => 'PB-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
                     'idempotency_key' => $data['idempotency_key'], 'supplier_id' => $supplier->id,
                     'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null, 'location_id' => $location->id,
-                    'purchase_date' => $data['purchase_date'], 'subtotal' => $subtotalCents / 100,
+                    'purchase_date' => $data['purchase_date'], 'due_date' => $data['due_date'] ?? null, 'subtotal' => $subtotalCents / 100,
                     'discount_amount' => $discountCents / 100, 'grand_total' => ($subtotalCents - $discountCents) / 100,
                     'status' => 'draft', 'notes' => $data['notes'] ?? null, 'created_by' => $actorId,
                 ]);

@@ -50,6 +50,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
     Route::post('/purchases/{purchase}/receive', [PurchaseController::class, 'receive']);
     Route::post('/purchases/{purchase}/cancel', [PurchaseController::class, 'cancel']);
+    Route::post('/purchases/{purchase}/payments', [PurchaseController::class, 'pay']);
+    Route::get('/supplier-payables', [PurchaseController::class, 'payables']);
     Route::get('/products/{product}/purchase-prices', [PurchaseController::class, 'productPriceHistory'])->whereNumber('product');
 
     Route::get('/transfers', [StockTransferController::class, 'index']);
