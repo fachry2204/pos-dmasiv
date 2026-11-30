@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\PromotionController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\StaffController;
 use App\Http\Controllers\Api\StockTransferController;
@@ -63,6 +64,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/promotions', [PromotionController::class, 'store']);
     Route::get('/vouchers', [VoucherController::class, 'index']);
     Route::post('/vouchers', [VoucherController::class, 'store']);
+
+    Route::get('/reports/profit', [ReportController::class, 'profit']);
 
     Route::get('/sales', [SaleController::class, 'index']);
     Route::post('/sales/quote', [SaleController::class, 'quote'])->middleware('throttle:120,1');

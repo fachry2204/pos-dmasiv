@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Gross profit report. Revenue is the net line total (after member and promo
+ * discounts); cost uses the unit cost snapshot stored at the moment of sale,
+ * so later changes to a product's cost price never rewrite past profit.
+ */
+final class ReportController
+{
+    private const GROUPS = ['product', 'event', 'sales_person', 'day', 'category'];
+
+    public function profit(Request $request): JsonResponse|StreamedResponse
+    {
+        abort_unless($request->user()->can('reports.view'), 403);
+        $filters = $request->validate([
+            'from' => ['nullable', 'date'], 'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'channel' => ['nullable', 'in:store,event'], 'event_id' => ['nullable', 'integer', 'exists:events,id'],
+            'group_by' => ['nullable', 'in:'.implode(',', self::GROUPS)], 'format' => ['nullable', 'in:json,csv'],
+        ]);
+        $from = isset($filters['from']) ? Carbon::parse($filters['from'])->startOfDay() : now()->startOfMonth();
+        $to = isset($filters['to']) ? Carbon::parse($filters['to'])->endOfDay() : now()->endOfDay();
+        $groupBy = $filters['group_by'] ?? 'product';
+
+        $rows = $this->grouped($this->itemsQuery($filters, $from, $to), $groupBy)->get()
+            ->map(fn ($row) => $this->withProfit((array) $row))->values();
+
+        if (($filters['format'] ?? 'json') === 'csv') {
+            return $this->csv($rows->all(), $groupBy, $from, $to);
+        }
+
+        $totals = (array) $this->itemsQuery($filters, $from, $to)->selectRaw(
+            'COALESCE(SUM(sale_items.quantity), 0) as quantity, COALESCE(SUM(sale_items.line_total), 0) as revenue, '.
+            'COALESCE(SUM(sale_items.unit_cost_snapshot * sale_items.quantity), 0) as cost, '.
+            'COALESCE(SUM(sale_items.discount_amount), 0) as discount, COUNT(DISTINCT sales.id) as transactions'
+        )->first();
+        $voided = (array) $this->salesQuery($filters, $from, $to, 'void')
+            ->selectRaw('COUNT(*) as count, COALESCE(SUM(grand_total), 0) as amount')->first();
+
+        return response()->json([
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'group_by' => $groupBy,
+            'summary' => [
+                ...$this->withProfit($totals),
+                'average_transaction' => (int) $totals['transactions'] > 0 ? round((float) $totals['revenue'] / (int) $totals['transactions'], 2) : 0,
+                'voided_count' => (int) $voided['count'], 'voided_amount' => round((float) $voided['amount'], 2),
+            ],
+            'rows' => $rows,
+        ]);
+    }
+
+    private function salesQuery(array $filters, Carbon $from, Carbon $to, string $status): Builder
+    {
+        return DB::table('sales')->where('sales.status', $status)
+            ->whereBetween('sales.completed_at', [$from, $to])
+            ->when($filters['channel'] ?? null, fn ($q, $channel) => $q->where('sales.channel', $channel))
+            ->when($filters['event_id'] ?? null, fn ($q, $eventId) => $q->where('sales.event_id', $eventId));
+    }
+
+    private function itemsQuery(array $filters, Carbon $from, Carbon $to): Builder
+    {
+        return $this->salesQuery($filters, $from, $to, 'completed')
+            ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id');
+    }
+
+    private function grouped(Builder $query, string $groupBy): Builder
+    {
+        $metrics = 'SUM(sale_items.quantity) as quantity, SUM(sale_items.line_total) as revenue, '.
+            'SUM(sale_items.unit_cost_snapshot * sale_items.quantity) as cost, '.
+            'SUM(sale_items.discount_amount) as discount, COUNT(DISTINCT sales.id) as transactions';
+
+        return match ($groupBy) {
+            'event' => $query->leftJoin('events', 'events.id', '=', 'sales.event_id')
+                ->selectRaw("sales.event_id as id, COALESCE(MAX(events.name), 'Toko Utama') as label, MAX(events.event_code) as code, $metrics")
+                ->groupBy('sales.event_id')->orderByDesc('revenue'),
+            'sales_person' => $query->join('users', 'users.id', '=', DB::raw('COALESCE(sales.sales_person_id, sales.cashier_id)'))
+                ->selectRaw("users.id as id, MAX(users.name) as label, MAX(users.email) as code, $metrics")
+                ->groupBy('users.id')->orderByDesc('revenue'),
+            'day' => $query->selectRaw("DATE(sales.completed_at) as id, DATE(sales.completed_at) as label, NULL as code, $metrics")
+                ->groupBy(DB::raw('DATE(sales.completed_at)'))->orderBy('id'),
+            'category' => $query->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
+                ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+                ->selectRaw("products.category_id as id, COALESCE(MAX(categories.name), 'Tanpa kategori') as label, NULL as code, $metrics")
+                ->groupBy('products.category_id')->orderByDesc('revenue'),
+            default => $query->selectRaw("sale_items.product_id as id, MAX(sale_items.product_name_snapshot) as label, MAX(sale_items.sku_snapshot) as code, $metrics")
+                ->groupBy('sale_items.product_id')->orderByDesc('revenue'),
+        };
+    }
+
+    private function withProfit(array $row): array
+    {
+        $revenue = round((float) $row['revenue'], 2);
+        $cost = round((float) $row['cost'], 2);
+        $profit = round($revenue - $cost, 2);
+
+        return [
+            ...$row,
+            'quantity' => (int) $row['quantity'], 'transactions' => (int) $row['transactions'],
+            'revenue' => $revenue, 'cost' => $cost, 'discount' => round((float) $row['discount'], 2),
+            'gross_profit' => $profit, 'margin_percent' => $revenue > 0 ? round($profit / $revenue * 100, 2) : 0,
+        ];
+    }
+
+    private function csv(array $rows, string $groupBy, Carbon $from, Carbon $to): StreamedResponse
+    {
+        $labels = ['product' => 'Produk', 'event' => 'Event', 'sales_person' => 'Sales/Kasir', 'day' => 'Tanggal', 'category' => 'Kategori'];
+        $filename = sprintf('laporan-laba-%s-%s-%s.csv', $groupBy, $from->toDateString(), $to->toDateString());
+
+        return response()->streamDownload(function () use ($rows, $groupBy, $labels): void {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Indonesian text correctly.
+            fputcsv($out, [$labels[$groupBy], 'Kode', 'Qty', 'Transaksi', 'Omzet Bersih', 'Diskon', 'HPP', 'Laba Kotor', 'Margin %'], ';');
+            foreach ($rows as $row) {
+                fputcsv($out, [
+                    $this->safeCell((string) $row['label']), $this->safeCell((string) ($row['code'] ?? '')), $row['quantity'], $row['transactions'],
+                    $row['revenue'], $row['discount'], $row['cost'], $row['gross_profit'], $row['margin_percent'],
+                ], ';');
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** Prevent spreadsheet formula injection from product or user names. */
+    private function safeCell(string $value): string
+    {
+        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
+    }
+}

@@ -9,6 +9,7 @@ import Customers from './pages/Customers.vue';
 import Promotions from './pages/Promotions.vue';
 import Transactions from './pages/Transactions.vue';
 import EventClosing from './pages/EventClosing.vue';
+import Reports from './pages/Reports.vue';
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
@@ -23,7 +24,7 @@ const routes = [
   { path: '/events/:id/closing', component: EventClosing, props: true, meta: { title: 'Tutup Event', section: 'Event Management' } },
   { path: '/customers', component: Customers, meta: { title: 'Pelanggan & Member', section: 'Customer & Member' } },
   { path: '/promotions', component: Promotions, meta: { title: 'Promosi & Voucher', section: 'Marketing' } },
-  { path: '/reports', component: Transactions, meta: { title: 'Laporan Penjualan', section: 'Finance & Reports' } },
+  { path: '/reports', component: Reports, meta: { title: 'Laporan Laba', section: 'Finance & Reports' } },
 ];
 
 const router = createRouter({ history: createWebHistory(), routes });

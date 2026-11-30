@@ -53,5 +53,5 @@ Jalankan php artisan test dan npm run build. Gunakan database testing terpisah. 
 - Integrasi printer thermal langsung, auto-cut, dan cash drawer.
 - Pembelian supplier end-to-end.
 - Refund sebagian (partial refund). Void penuh dengan persetujuan supervisor sudah tersedia di halaman Transaksi.
-- Kas shift, biaya operasional, laporan laba-rugi final.
+- Biaya operasional dan laporan laba-rugi bersih (laporan laba kotor per produk, kategori, event, sales dan hari sudah tersedia di menu Laporan Laba).
 - Feature tests lengkap untuk seluruh role, promosi, loyalty points, closing event dan race condition.
