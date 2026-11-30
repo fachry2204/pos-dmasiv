@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class PromotionController
 {
@@ -16,6 +17,22 @@ final class PromotionController
         return response()->json(Promotion::query()->with('membershipTier:id,name,code')
             ->when(! $request->user()->can('promotions.manage'), fn ($query) => $query->where('is_active', true))
             ->latest('id')->paginate(min(max($request->integer('per_page', 20), 1), 100)));
+    }
+
+    public function update(Request $request, Promotion $promotion): JsonResponse
+    {
+        abort_unless($request->user()->can('promotions.manage'), 403);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:180'], 'is_active' => ['sometimes', 'boolean'],
+            'minimum_purchase' => ['sometimes', 'nullable', 'numeric', 'min:0'], 'maximum_discount' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'starts_at' => ['sometimes', 'nullable', 'date'], 'ends_at' => ['sometimes', 'nullable', 'date'],
+            'usage_limit' => ['sometimes', 'nullable', 'integer', 'min:1'], 'terms' => ['sometimes', 'nullable', 'string'],
+        ]);
+        if (isset($data['starts_at'], $data['ends_at']) && $data['ends_at'] && $data['starts_at'] && $data['ends_at'] <= $data['starts_at']) {
+            throw ValidationException::withMessages(['ends_at' => 'Tanggal berakhir harus setelah tanggal mulai.']);
+        }
+        $promotion->update($data);
+        return response()->json($promotion->fresh('membershipTier'));
     }
 
     public function store(Request $request): JsonResponse

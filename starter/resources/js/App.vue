@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import Login from './pages/Login.vue';
-import { clearSession, currentUser, hydrateSession, isAuthenticated, logout, roles } from './lib/auth';
+import { clearSession, currentUser, hydrateSession, isAuthenticated, logout, permissions, roles } from './lib/auth';
 
 const route = useRoute();
 const router = useRouter();
@@ -47,6 +47,7 @@ function navigationGroups() {
     ] },
     { label: 'Customer & Member', items: [{ title: 'Pelanggan', path: '/customers', icon: '♙' }] },
     { label: 'Marketing', items: [{ title: 'Promosi & Voucher', path: '/promotions', icon: '◇' }] },
+    ...(permissions.value.includes('settings.manage') ? [{ label: 'Administrasi', items: [{ title: 'Pengaturan', path: '/settings', icon: '⚙' }] }] : []),
     { label: 'Finance & Reports', items: [{ title: 'Hutang Supplier', path: '/payables', icon: '◔' }, { title: 'Biaya Operasional', path: '/expenses', icon: '▭' }, { title: 'Laporan Laba', path: '/reports', icon: '▨' }] },
   ];
 }

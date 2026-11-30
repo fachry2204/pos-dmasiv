@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AuditLogController;
+use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MembershipTierController;
 use App\Http\Controllers\Api\VoucherController;
@@ -67,7 +70,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/events/{event}/closing', [EventClosingController::class, 'store']);
     Route::post('/event-closings/{closing}/approve', [EventClosingController::class, 'approve']);
 
+    Route::get('/settings', [SettingsController::class, 'show']);
+    Route::patch('/settings', [SettingsController::class, 'update']);
+    Route::get('/store-profile', [SettingsController::class, 'storeProfile']);
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::patch('/users/{user}', [UserController::class, 'update']);
+    Route::get('/roles', [UserController::class, 'roles']);
+    Route::get('/audit-logs', [AuditLogController::class, 'index']);
+
     Route::get('/customers', [CustomerController::class, 'index']);
+    Route::patch('/customers/{customer}', [CustomerController::class, 'update']);
+    Route::post('/customers/{customer}/redeem-points', [CustomerController::class, 'redeemPoints']);
     Route::post('/customers', [CustomerController::class, 'store']);
     Route::post('/customers/{customer}/activate-member', [CustomerController::class, 'activateMember']);
     Route::get('/membership-tiers', [CustomerController::class, 'tiers']);
@@ -77,6 +91,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::get('/promotions', [PromotionController::class, 'index']);
     Route::post('/promotions', [PromotionController::class, 'store']);
+    Route::patch('/promotions/{promotion}', [PromotionController::class, 'update']);
     Route::get('/vouchers', [VoucherController::class, 'index']);
     Route::post('/vouchers', [VoucherController::class, 'store']);
 

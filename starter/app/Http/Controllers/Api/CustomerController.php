@@ -4,6 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Customer;
 use App\Models\MembershipTier;
+use App\Models\Promotion;
+use App\Models\Voucher;
+use App\Services\StoreSettingsService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -55,6 +60,61 @@ final class CustomerController
             'membership_tier_id' => $tier->id, 'joined_at' => now()->toDateString(),
         ]);
         return response()->json($customer->fresh()->load('membershipTier'));
+    }
+
+    public function update(Request $request, Customer $customer): JsonResponse
+    {
+        abort_unless($request->user()->can('customers.manage'), 403);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:180'], 'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'], 'address' => ['sometimes', 'nullable', 'string'],
+            'birth_date' => ['sometimes', 'nullable', 'date'], 'notes' => ['sometimes', 'nullable', 'string'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+        $customer->update($data);
+        return response()->json($customer->fresh()->load('membershipTier'));
+    }
+
+    /**
+     * Turns member points into a single-use fixed-value voucher for this customer.
+     * Points are deducted immediately and recorded in the ledger.
+     */
+    public function redeemPoints(Request $request, Customer $customer, StoreSettingsService $settings): JsonResponse
+    {
+        abort_unless($request->user()->can('customers.manage') || $request->user()->can('pos.store'), 403);
+        $data = $request->validate(['points' => ['required', 'integer', 'min:1']]);
+        if (! $customer->is_member || ! $customer->is_active) {
+            throw ValidationException::withMessages(['points' => 'Hanya member aktif yang dapat menukar poin.']);
+        }
+        $rate = (int) $settings->get('points_redeem_rate');
+        if ($rate < 1) {
+            throw ValidationException::withMessages(['points' => 'Nilai tukar poin belum diatur di Pengaturan.']);
+        }
+        return DB::transaction(function () use ($customer, $data, $rate, $request): JsonResponse {
+            $locked = Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            if ($locked->points_balance < $data['points']) {
+                throw ValidationException::withMessages(['points' => 'Poin member tidak mencukupi.']);
+            }
+            $amount = $data['points'] * $rate;
+            $expires = now()->addDays(30);
+            $promotion = Promotion::query()->create([
+                'code' => 'PTS-'.Str::upper(Str::random(8)), 'name' => 'Tukar poin '.$locked->customer_code,
+                'discount_type' => 'fixed', 'applies_to' => 'order', 'discount_value' => $amount, 'minimum_purchase' => 0,
+                'ends_at' => $expires, 'usage_limit' => 1, 'stackable' => false, 'is_active' => true,
+                'terms' => 'Voucher hasil tukar '.$data['points'].' poin. Berlaku 30 hari untuk pelanggan ini.',
+            ]);
+            $voucher = Voucher::query()->create([
+                'code' => 'VCH-'.Str::upper(Str::random(8)), 'promotion_id' => $promotion->id, 'customer_id' => $locked->id,
+                'usage_limit' => 1, 'expires_at' => $expires, 'is_active' => true,
+            ]);
+            $locked->update(['points_balance' => $locked->points_balance - $data['points']]);
+            DB::table('customer_points_ledger')->insert([
+                'customer_id' => $locked->id, 'points_change' => -$data['points'], 'balance_after' => $locked->points_balance,
+                'reason' => 'Tukar poin menjadi voucher '.$voucher->code, 'reference_number' => $voucher->code,
+                'created_by' => $request->user()->id, 'created_at' => now(),
+            ]);
+            return response()->json(['voucher_code' => $voucher->code, 'amount' => $amount, 'points_used' => $data['points'], 'points_balance' => $locked->points_balance, 'expires_at' => $expires->toISOString()], 201);
+        });
     }
 
     public function tiers(Request $request): JsonResponse

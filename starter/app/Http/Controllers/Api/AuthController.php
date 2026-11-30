@@ -21,6 +21,9 @@ final class AuthController
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages(['email' => ['Email atau password tidak sesuai.']]);
         }
+        if (! $user->is_active) {
+            throw ValidationException::withMessages(['email' => ['Akun ini nonaktif. Hubungi Owner.']]);
+        }
         $token = $user->createToken($credentials['device_name'] ?? 'pos-dmasiv-web')->plainTextToken;
         return response()->json([
             'token' => $token, 'token_type' => 'Bearer',

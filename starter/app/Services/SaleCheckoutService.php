@@ -12,6 +12,7 @@ use App\Models\Promotion;
 use App\Models\Sale;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Services\StoreSettingsService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -298,8 +299,8 @@ final class SaleCheckoutService
         $membershipDiscountCents = array_sum($this->allocateDiscount($lines, $membershipDiscountCents, $allProductIds));
         $promotionDiscountCents = array_sum($promotionAllocations ?? []);
         $discountCents = array_sum($lineDiscounts);
-        // Tax remains zero until a server-managed tax setting is configured.
-        $taxCents = 0;
+        // Tax is computed on the server from the store setting, never from the request.
+        $taxCents = (int) round(max(0, $subtotalCents - $discountCents) * app(StoreSettingsService::class)->decimal('tax_percent') / 100);
         $grandTotalCents = max(0, $subtotalCents - $discountCents + $taxCents);
         return compact(
             'channel', 'event', 'salesPersonId', 'location', 'productIds', 'lines', 'subtotalCents',

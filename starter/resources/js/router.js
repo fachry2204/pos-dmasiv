@@ -14,6 +14,7 @@ import Purchases from './pages/Purchases.vue';
 import Suppliers from './pages/Suppliers.vue';
 import Expenses from './pages/Expenses.vue';
 import Payables from './pages/Payables.vue';
+import Settings from './pages/Settings.vue';
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
@@ -30,6 +31,7 @@ const routes = [
   { path: '/events/:id/closing', component: EventClosing, props: true, meta: { title: 'Tutup Event', section: 'Event Management' } },
   { path: '/customers', component: Customers, meta: { title: 'Pelanggan & Member', section: 'Customer & Member' } },
   { path: '/promotions', component: Promotions, meta: { title: 'Promosi & Voucher', section: 'Marketing' } },
+  { path: '/settings', component: Settings, meta: { title: 'Pengaturan', section: 'Administrasi' } },
   { path: '/payables', component: Payables, meta: { title: 'Hutang Supplier', section: 'Finance & Reports' } },
   { path: '/expenses', component: Expenses, meta: { title: 'Biaya Operasional', section: 'Finance & Reports' } },
   { path: '/reports', component: Reports, meta: { title: 'Laporan Laba', section: 'Finance & Reports' } },
