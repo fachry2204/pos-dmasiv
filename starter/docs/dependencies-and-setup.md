@@ -19,7 +19,6 @@ Di macOS/Linux, gunakan cp .env.example .env sebagai pengganti copy.
 Buat database MySQL bernama pos_dmasiv, kemudian atur DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, dan DB_PASSWORD pada .env.
 
 Publikasikan migration/config Spatie Permission:
-    php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider" --force
 
 Periksa bahwa migration Spatie tercipta di database/migrations, kemudian:
     php artisan migrate --seed
