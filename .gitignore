@@ -11,3 +11,7 @@
 npm-debug.log*
 yarn-debug.log*
 .DS_Store
+
+# Deploy (secret lokal server)
+deploy/deploy.env
+deploy/.deploy.lock

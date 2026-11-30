@@ -16,8 +16,8 @@ final class RolesAndPermissionsSeeder extends Seeder
         $permissions = [
             'dashboard.view', 'products.view', 'products.manage', 'inventory.view', 'inventory.manage',
             'purchases.manage', 'transfers.manage', 'events.manage', 'pos.store', 'pos.event',
-            'sales.view', 'customers.manage', 'memberships.manage', 'promotions.manage', 'events.close',
-            'reports.view', 'users.manage', 'settings.manage',
+            'sales.view', 'sales.void', 'customers.manage', 'memberships.manage', 'promotions.manage', 'events.close',
+            'reports.view', 'expenses.manage', 'users.manage', 'settings.manage',
         ];
 
         foreach ($permissions as $permission) {
@@ -28,7 +28,7 @@ final class RolesAndPermissionsSeeder extends Seeder
             'Owner' => $permissions,
             'Admin' => array_values(array_diff($permissions, ['users.manage'])),
             'Cashier' => ['dashboard.view', 'products.view', 'inventory.view', 'pos.store', 'sales.view', 'customers.manage'],
-            'Event Manager' => ['dashboard.view', 'products.view', 'inventory.view', 'transfers.manage', 'events.manage', 'pos.event', 'sales.view', 'reports.view'],
+            'Event Manager' => ['dashboard.view', 'products.view', 'inventory.view', 'transfers.manage', 'events.manage', 'pos.event', 'sales.view', 'reports.view', 'expenses.manage'],
             'Sales' => ['dashboard.view', 'products.view', 'inventory.view', 'pos.event', 'sales.view'],
         ];
 

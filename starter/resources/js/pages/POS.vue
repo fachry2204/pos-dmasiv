@@ -16,7 +16,32 @@ const cartCount = computed(() => cart.value.reduce((sum, line) => sum + line.qua
 const subtotal = computed(() => cart.value.reduce((sum, line) => sum + line.quantity * Number(isEvent.value && line.product.event_price ? line.product.event_price : line.product.selling_price), 0));
 const customer = computed(() => customers.value.find(c => String(c.id) === String(customerId.value)));
 const memberDiscountEstimate = computed(() => customer.value?.is_member ? subtotal.value * Number(customer.value.membership_tier?.discount_percent || 0) / 100 : 0);
-const totalEstimate = computed(() => Math.max(0, subtotal.value - memberDiscountEstimate.value));
+const quote = ref(null); const quoteError = ref(''); const quoting = ref(false); let quoteTimer = null; let quoteSeq = 0;
+const localEstimate = computed(() => Math.max(0, subtotal.value - memberDiscountEstimate.value));
+const totalEstimate = computed(() => quote.value ? Number(quote.value.grand_total) : localEstimate.value);
+const cartPayload = () => ({
+  channel: props.channel,
+  event_id: isEvent.value ? Number(eventId.value) : null,
+  customer_id: customerId.value ? Number(customerId.value) : null,
+  promotion_code: promotionCode.value || null,
+  voucher_code: voucherCode.value || null,
+  items: cart.value.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+});
+async function refreshQuote() {
+  const seq = ++quoteSeq;
+  if (!cart.value.length || (isEvent.value && !eventId.value)) { quote.value = null; quoteError.value = ''; quoting.value = false; return; }
+  quoting.value = true;
+  try {
+    const { data } = await api.post('/sales/quote', cartPayload());
+    if (seq === quoteSeq) { quote.value = data; quoteError.value = ''; }
+  } catch (quoteFailure) {
+    if (seq === quoteSeq) { quote.value = null; quoteError.value = errorMessage(quoteFailure); }
+  } finally {
+    if (seq === quoteSeq) quoting.value = false;
+  }
+}
+function scheduleQuote() { quote.value = null; clearTimeout(quoteTimer); quoteTimer = setTimeout(refreshQuote, 350); }
+watch([cart, customerId, promotionCode, voucherCode, eventId], scheduleQuote, { deep: true });
 const productPrice = (p) => Number(isEvent.value && p.event_price ? p.event_price : p.selling_price);
 async function loadBase() {
   loading.value = true;
@@ -60,16 +85,14 @@ async function checkout() {
   saving.value = true;
   error.value = '';
   try {
+    clearTimeout(quoteTimer);
+    await refreshQuote();
+    if (quoteError.value) { error.value = quoteError.value; return; }
     const amount = paymentMethod.value === 'cash' ? Math.max(Number(paidAmount.value || totalEstimate.value), totalEstimate.value) : totalEstimate.value;
     const { data } = await api.post('/sales', {
+      ...cartPayload(),
       idempotency_key: `POS-${crypto.randomUUID()}`,
-      channel: props.channel,
-      event_id: isEvent.value ? Number(eventId.value) : null,
-      customer_id: customerId.value ? Number(customerId.value) : null,
-      promotion_code: promotionCode.value || null,
-      voucher_code: voucherCode.value || null,
       notes: notes.value || null,
-      items: cart.value.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
       payments: [{ method: paymentMethod.value, amount }],
     });
     success.value = data;
@@ -96,7 +119,7 @@ onMounted(loadBase);
   <div v-if="success" class="checkout-success"><div class="success-check">✓</div><div><b>Transaksi berhasil disimpan</b><p>{{ success.sale_number }} · {{ money(success.grand_total) }} · {{ success.points_earned || 0 }} poin didapat</p></div><button class="btn btn-primary" @click="receiptSaleId = success.id">Cetak struk</button><button class="btn btn-secondary" @click="success = null">Tutup</button></div>
   <div class="pos-layout"><section class="pos-products panel"><div class="pos-context" v-if="isEvent"><label>Event aktif<select v-model="eventId"><option value="">Pilih event</option><option v-for="event in events" :key="event.id" :value="String(event.id)">{{ event.name }} — {{ event.event_code }}</option></select></label><div v-if="!events.length" class="alert alert-warning">Belum ada event aktif. Aktifkan event dan pastikan stok sudah diterima.</div></div><div class="product-search-row"><div class="search-box"><span>⌕</span><input v-model="search" placeholder="Cari produk atau scan barcode…" autofocus @keyup.enter="addSearchedProduct"></div><select v-model="category" class="select-control"><option v-for="item in categories" :key="item">{{ item }}</option></select></div><div class="product-grid-pos"><button v-for="product in filteredProducts" :key="product.id" class="pos-product" @click="addProduct(product)"><div class="pos-product-art">{{ product.name.slice(0,1).toUpperCase() }}</div><div class="pos-product-body"><b>{{ product.name }}</b><small>{{ product.sku }} · {{ stockMap[product.id] }} {{ product.unit }}</small><strong>{{ money(productPrice(product)) }}</strong></div><span class="add-product">＋</span></button><div v-if="!filteredProducts.length" class="empty-state pos-empty">{{ loading ? 'Memuat produk…' : 'Tidak ada produk dengan stok tersedia di lokasi ini.' }}</div></div></section>
     <aside class="pos-cart panel"><div class="cart-header"><div><h2>Keranjang</h2><p>{{ cartCount }} item dipilih</p></div><button class="text-button danger-text" @click="cart = []" :disabled="!cart.length">Hapus semua</button></div><div class="cart-lines"><div v-for="line in cart" :key="line.product.id" class="cart-line"><div class="cart-line-thumb">{{ line.product.name.slice(0,1).toUpperCase() }}</div><div class="cart-line-main"><b>{{ line.product.name }}</b><small>{{ money(productPrice(line.product)) }} / {{ line.product.unit }}</small><div class="quantity-control"><button @click="setQty(line, line.quantity - 1)">−</button><input :value="line.quantity" type="number" min="1" :max="stockMap[line.product.id]" @change="setQty(line, $event.target.value)"><button @click="setQty(line, line.quantity + 1)">＋</button></div></div><div class="cart-line-total"><b>{{ money(productPrice(line.product) * line.quantity) }}</b><button @click="removeLine(line.product.id)">×</button></div></div><div v-if="!cart.length" class="cart-empty"><div>▣</div><b>Keranjang masih kosong</b><span>Pilih produk untuk memulai transaksi.</span></div></div>
-      <div class="cart-checkout"><label>Pelanggan / Member<select v-model="customerId"><option value="">Pelanggan umum</option><option v-for="c in customers" :key="c.id" :value="String(c.id)">{{ c.name }}{{ c.is_member ? ` · ${c.membership_tier?.name || 'Member'}` : '' }}</option></select></label><div v-if="customer?.is_member" class="member-benefit"><span>✦ {{ customer.membership_tier?.name || 'Member' }}</span><b>Diskon {{ customer.membership_tier?.discount_percent || 0 }}%</b></div><div class="promo-fields"><input v-model="promotionCode" placeholder="Kode promo"><input v-model="voucherCode" placeholder="Kode voucher"></div><div class="cart-totals"><div><span>Subtotal</span><b>{{ money(subtotal) }}</b></div><div v-if="memberDiscountEstimate"><span>Estimasi diskon member</span><b class="discount-value">-{{ money(memberDiscountEstimate) }}</b></div><div class="grand-total"><span>Total estimasi</span><strong>{{ money(totalEstimate) }}</strong></div></div><label>Metode pembayaran<select v-model="paymentMethod"><option value="cash">Tunai</option><option value="qris">QRIS</option><option value="transfer">Transfer bank</option><option value="debit">Kartu debit</option><option value="credit">Kartu kredit</option></select></label><label>{{ paymentMethod === 'cash' ? 'Jumlah tunai diterima' : 'Jumlah pembayaran' }}<input :value="paymentMethod === 'cash' ? (paidAmount || totalEstimate) : totalEstimate" type="number" min="0" :placeholder="String(Math.ceil(totalEstimate))" :disabled="paymentMethod !== 'cash'" @input="paidAmount = Number($event.target.value)"></label><button class="btn btn-primary btn-full checkout-button" :disabled="saving || !cart.length || (isEvent && !eventId)" @click="checkout">{{ saving ? 'Memproses transaksi…' : `Bayar ${money(totalEstimate)} →` }}</button><small class="checkout-note">Harga, diskon, validasi stok, dan perhitungan akhir divalidasi ulang oleh server.</small></div>
+      <div class="cart-checkout"><label>Pelanggan / Member<select v-model="customerId"><option value="">Pelanggan umum</option><option v-for="c in customers" :key="c.id" :value="String(c.id)">{{ c.name }}{{ c.is_member ? ` · ${c.membership_tier?.name || 'Member'}` : '' }}</option></select></label><div v-if="customer?.is_member" class="member-benefit"><span>✦ {{ customer.membership_tier?.name || 'Member' }}</span><b>Diskon {{ customer.membership_tier?.discount_percent || 0 }}%</b></div><div class="promo-fields"><input v-model="promotionCode" placeholder="Kode promo"><input v-model="voucherCode" placeholder="Kode voucher"></div><div class="cart-totals"><div><span>Subtotal</span><b>{{ money(subtotal) }}</b></div><template v-if="quote"><div v-if="Number(quote.membership_discount_amount)"><span>Diskon member</span><b class="discount-value">-{{ money(quote.membership_discount_amount) }}</b></div><div v-if="Number(quote.promotion_discount_amount)"><span>Diskon promo{{ quote.voucher_code ? ` (${quote.voucher_code})` : (quote.promotion_code ? ` (${quote.promotion_code})` : '') }}</span><b class="discount-value">-{{ money(quote.promotion_discount_amount) }}</b></div></template><div v-else-if="memberDiscountEstimate"><span>Estimasi diskon member</span><b class="discount-value">-{{ money(memberDiscountEstimate) }}</b></div><div v-if="quoteError" class="alert alert-warning">{{ quoteError }}</div><div class="grand-total"><span>{{ quote ? 'Total' : (quoting ? 'Menghitung total…' : 'Total estimasi') }}</span><strong>{{ money(totalEstimate) }}</strong></div></div><label>Metode pembayaran<select v-model="paymentMethod"><option value="cash">Tunai</option><option value="qris">QRIS</option><option value="transfer">Transfer bank</option><option value="debit">Kartu debit</option><option value="credit">Kartu kredit</option></select></label><label>{{ paymentMethod === 'cash' ? 'Jumlah tunai diterima' : 'Jumlah pembayaran' }}<input :value="paymentMethod === 'cash' ? (paidAmount || totalEstimate) : totalEstimate" type="number" min="0" :placeholder="String(Math.ceil(totalEstimate))" :disabled="paymentMethod !== 'cash'" @input="paidAmount = Number($event.target.value)"></label><button class="btn btn-primary btn-full checkout-button" :disabled="saving || quoting || !cart.length || (isEvent && !eventId)" @click="checkout">{{ saving ? 'Memproses transaksi…' : `Bayar ${money(totalEstimate)} →` }}</button><small class="checkout-note">Harga, diskon, validasi stok, dan perhitungan akhir divalidasi ulang oleh server.</small></div>
     </aside>
   </div>
   <ReceiptModal v-if="receiptSaleId" :sale-id="receiptSaleId" @close="receiptSaleId = null" />

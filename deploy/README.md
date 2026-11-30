@@ -1,0 +1,41 @@
+# Deploy otomatis dari GitHub
+
+Setiap push ke `main` memanggil webhook di server, lalu server menjalankan `deploy/deploy.sh`:
+ambil commit terbaru, `composer install --no-dev`, build frontend, `migrate --force`, dan cache konfigurasi.
+Selama deploy, aplikasi dalam mode maintenance sebentar.
+
+## 1. Siapkan server (sekali)
+```bash
+cd /home/USER/domains/example.com/public_html
+git clone https://github.com/fachry2204/pos-dmasiv.git pos-dmasiv
+cd pos-dmasiv
+cp .env.example .env            # isi DB_*, APP_URL, APP_KEY, APP_ENV=production, APP_DEBUG=false
+php artisan key:generate
+cp deploy/deploy.env.example deploy/deploy.env
+openssl rand -hex 32            # salin hasilnya ke DEPLOY_SECRET di deploy/deploy.env
+chmod +x deploy/deploy.sh
+```
+Isi `APP_DIR` di `deploy/deploy.env` dengan path absolut folder ini.
+
+## 2. Buat webhook di GitHub
+Repository → Settings → Webhooks → Add webhook:
+- **Payload URL**: `https://DOMAIN/pos-dmasiv/deploy/github-webhook.php`
+- **Content type**: `application/json`
+- **Secret**: nilai `DEPLOY_SECRET` yang sama persis
+- **Events**: *Just the push event*
+
+Tombol *Recent Deliveries* di GitHub menampilkan respons server. `pong` berarti webhook tersambung.
+
+## 3. Cek log
+`storage/logs/deploy.log` mencatat setiap push yang diterima dan hasil deploy.
+
+## Catatan keamanan
+- Webhook menolak request tanpa tanda tangan HMAC yang benar.
+- `deploy/deploy.env` berisi secret dan tidak masuk git.
+- Folder `deploy/` sebaiknya tidak bisa diakses browser selain webhook; cukup pastikan web server hanya menjalankan `github-webhook.php`.
+- Deploy hanya berjalan untuk branch `DEPLOY_BRANCH` (default `main`).
+
+## Deploy manual
+```bash
+cd /home/USER/.../pos-dmasiv && set -a && . deploy/deploy.env && set +a && bash deploy/deploy.sh
+```

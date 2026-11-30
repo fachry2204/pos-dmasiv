@@ -49,7 +49,8 @@ final class ProductController
             'barcode' => ['sometimes', 'nullable', 'string', 'max:100', Rule::unique('products', 'barcode')->ignore($product->id)],
             'name' => ['sometimes', 'required', 'string', 'max:180'], 'unit' => ['sometimes', 'required', 'string', 'max:30'],
             'cost_price' => ['sometimes', 'required', 'numeric', 'min:0'], 'selling_price' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'event_price' => ['sometimes', 'nullable', 'numeric', 'min:0'], 'is_active' => ['sometimes', 'boolean'],
+            'event_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'low_stock_threshold' => ['sometimes', 'integer', 'min:0'], 'is_active' => ['sometimes', 'boolean'],
         ]);
         $product->update($data);
         return response()->json($product->refresh());

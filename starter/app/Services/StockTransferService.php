@@ -101,6 +101,13 @@ final class StockTransferService
             if ($locked->status !== 'shipped') {
                 throw ValidationException::withMessages(['status' => 'Hanya transfer berstatus dikirim yang dapat diterima.']);
             }
+            $destination = Location::query()->whereKey($locked->to_location_id)->lockForUpdate()->firstOrFail();
+            if ($destination->type === 'event') {
+                $event = Event::query()->where('location_id', $destination->id)->lockForUpdate()->first();
+                if (! $event || ! in_array($event->status, ['prepared', 'active'], true) || ! $destination->is_active) {
+                    throw ValidationException::withMessages(['to_location_id' => 'Event tujuan sudah tidak aktif sehingga transfer tidak dapat diterima.']);
+                }
+            }
             $items = $locked->items()->orderBy('product_id')->get();
             foreach ($items as $item) {
                 $remaining = (int) $item->quantity - (int) $item->received_quantity;

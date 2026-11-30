@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class PromotionController
 {
@@ -18,11 +19,28 @@ final class PromotionController
             ->latest('id')->paginate(min(max($request->integer('per_page', 20), 1), 100)));
     }
 
-    public function store(Request $request): JsonResponse
+    public function update(Request $request, Promotion $promotion): JsonResponse
     {
         abort_unless($request->user()->can('promotions.manage'), 403);
         $data = $request->validate([
-            'code' => ['nullable', 'string', 'max:50'], 'name' => ['required', 'string', 'max:180'],
+            'name' => ['sometimes', 'required', 'string', 'max:180'], 'is_active' => ['sometimes', 'boolean'],
+            'minimum_purchase' => ['sometimes', 'nullable', 'numeric', 'min:0'], 'maximum_discount' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'starts_at' => ['sometimes', 'nullable', 'date'], 'ends_at' => ['sometimes', 'nullable', 'date'],
+            'usage_limit' => ['sometimes', 'nullable', 'integer', 'min:1'], 'terms' => ['sometimes', 'nullable', 'string'],
+        ]);
+        if (isset($data['starts_at'], $data['ends_at']) && $data['ends_at'] && $data['starts_at'] && $data['ends_at'] <= $data['starts_at']) {
+            throw ValidationException::withMessages(['ends_at' => 'Tanggal berakhir harus setelah tanggal mulai.']);
+        }
+        $promotion->update($data);
+        return response()->json($promotion->fresh('membershipTier'));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('promotions.manage'), 403);
+        if ($request->filled('code')) $request->merge(['code' => Str::upper(trim((string) $request->input('code')))]);
+        $data = $request->validate([
+            'code' => ['nullable', 'string', 'max:50', 'unique:promotions,code'], 'name' => ['required', 'string', 'max:180'],
             'discount_type' => ['required', 'in:percent,fixed'], 'applies_to' => ['required', 'in:order,product,category'],
             'discount_value' => ['required', 'numeric', 'gt:0'], 'minimum_purchase' => ['nullable', 'numeric', 'min:0'],
             'maximum_discount' => ['nullable', 'numeric', 'min:0'], 'membership_tier_id' => ['nullable', 'integer', 'exists:membership_tiers,id'],

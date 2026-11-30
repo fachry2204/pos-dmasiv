@@ -18,6 +18,7 @@ final class VoucherController
     public function store(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('promotions.manage'), 403);
+        if ($request->filled('code')) $request->merge(['code' => Str::upper(trim((string) $request->input('code')))]);
         $data = $request->validate([
             'code' => ['nullable', 'string', 'max:60', 'unique:vouchers,code'],
             'promotion_id' => ['required', 'integer', 'exists:promotions,id'],

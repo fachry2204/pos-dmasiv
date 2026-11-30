@@ -143,4 +143,26 @@ final class EventClosingTest extends TestCase
             'product_id' => $this->product->id, 'location_id' => $this->eventLocation->id, 'quantity' => 10,
         ]);
     }
+
+    public function test_event_cannot_be_closed_while_a_transfer_to_it_is_still_in_transit(): void
+    {
+        DB::table('stock_balances')->insert([
+            'product_id' => $this->product->id, 'location_id' => $this->store->id, 'quantity' => 5,
+            'reserved_quantity' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $transfer = $this->postJson('/api/transfers', [
+            'idempotency_key' => 'TRF-TEST-IN-TRANSIT-001', 'from_location_id' => $this->store->id,
+            'to_location_id' => $this->eventLocation->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 3]],
+        ])->assertCreated();
+
+        $this->postJson('/api/events/'.$this->event->id.'/closing', [
+            'items' => [['product_id' => $this->product->id, 'counted_quantity' => 10, 'return_quantity' => 10, 'damaged_quantity' => 0]],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['transfers']);
+        $this->assertDatabaseCount('event_closings', 0);
+
+        $this->postJson('/api/transfers/'.$transfer->json('id').'/receive')->assertOk();
+        $this->postJson('/api/events/'.$this->event->id.'/closing', [
+            'items' => [['product_id' => $this->product->id, 'counted_quantity' => 13, 'return_quantity' => 13, 'damaged_quantity' => 0]],
+        ])->assertCreated();
+    }
 }

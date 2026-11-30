@@ -21,6 +21,12 @@ final class EventClosingService
             if ($lockedEvent->sales()->where('status', 'draft')->exists()) {
                 throw ValidationException::withMessages(['sales' => 'Masih ada transaksi penjualan yang belum selesai.']);
             }
+            $pendingTransfer = DB::table('stock_transfers')->where('status', 'shipped')
+                ->where(fn ($query) => $query->where('to_location_id', $lockedEvent->location_id)->orWhere('from_location_id', $lockedEvent->location_id))
+                ->exists();
+            if ($pendingTransfer) {
+                throw ValidationException::withMessages(['transfers' => 'Masih ada transfer stok event yang belum diterima. Selesaikan penerimaan transfer sebelum menutup event.']);
+            }
             if ($lockedEvent->closing()->exists()) {
                 throw ValidationException::withMessages(['closing' => 'Dokumen penutupan event sudah pernah dibuat.']);
             }
