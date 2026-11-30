@@ -18,11 +18,11 @@ async function saveSettings() {
 
 /* Pengguna */
 const users = ref([]); const roles = ref([]); const userModal = ref(false); const userSaving = ref(false); const editingUser = ref(null);
-const blankUser = () => ({ name: '', email: '', password: '', role: 'Cashier', is_active: true });
+const blankUser = () => ({ name: '', username: '', email: '', password: '', role: 'Cashier', is_active: true });
 const userForm = ref(blankUser());
 async function loadUsers() { try { const [u, r] = await Promise.all([api.get('/users'), api.get('/roles')]); users.value = u.data; roles.value = r.data; } catch (e) { error.value = errorMessage(e); } }
 function openCreateUser() { editingUser.value = null; userForm.value = blankUser(); userModal.value = true; error.value = ''; }
-function openEditUser(u) { editingUser.value = u; userForm.value = { name: u.name, email: u.email, password: '', role: u.roles?.[0]?.name || 'Cashier', is_active: !!u.is_active }; userModal.value = true; error.value = ''; }
+function openEditUser(u) { editingUser.value = u; userForm.value = { name: u.name, username: u.username || '', email: u.email, password: '', role: u.roles?.[0]?.name || 'Cashier', is_active: !!u.is_active }; userModal.value = true; error.value = ''; }
 async function saveUser() {
   userSaving.value = true; error.value = '';
   try {
@@ -73,7 +73,7 @@ onMounted(() => { loadSettings(); });
   <section v-if="tab === 'users'" class="panel">
     <div class="panel-head panel-pad"><div><h2>Pengguna</h2><p>Hanya Owner yang dapat mengelola pengguna. Akun nonaktif tidak bisa login.</p></div><button class="btn btn-primary" @click="openCreateUser">＋ Tambah Pengguna</button></div>
     <div class="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
-      <tr v-for="u in users" :key="u.id"><td><b>{{ u.name }}</b></td><td>{{ u.email }}</td><td>{{ u.roles?.map(r => r.name).join(', ') || '—' }}</td><td><span class="soft-pill" :class="u.is_active ? 'pill-green' : 'pill-gray'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span></td><td><div class="row-actions"><button class="btn btn-secondary btn-small" @click="openEditUser(u)">Edit</button><button class="btn btn-secondary btn-small" @click="toggleUser(u)">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button></div></td></tr>
+      <tr v-for="u in users" :key="u.id"><td><b>{{ u.name }}</b><small class="sub-cell">@{{ u.username }}</small></td><td>{{ u.email }}</td><td>{{ u.roles?.map(r => r.name).join(', ') || '—' }}</td><td><span class="soft-pill" :class="u.is_active ? 'pill-green' : 'pill-gray'">{{ u.is_active ? 'Aktif' : 'Nonaktif' }}</span></td><td><div class="row-actions"><button class="btn btn-secondary btn-small" @click="openEditUser(u)">Edit</button><button class="btn btn-secondary btn-small" @click="toggleUser(u)">{{ u.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button></div></td></tr>
     </tbody></table></div>
   </section>
 
@@ -90,7 +90,8 @@ onMounted(() => { loadSettings(); });
     <div v-if="error" class="alert alert-error">{{ error }}</div>
     <form class="form-grid" @submit.prevent="saveUser">
       <label class="field-span-2">Nama<input v-model="userForm.name" required maxlength="120"></label>
-      <label class="field-span-2">Email<input v-model="userForm.email" type="email" required></label>
+      <label>Username (untuk login)<input v-model="userForm.username" required minlength="3" maxlength="60" pattern="[a-z0-9._-]+" placeholder="contoh: kasir1" autocapitalize="none"></label>
+      <label>Email<input v-model="userForm.email" type="email" required></label>
       <label>Role<select v-model="userForm.role"><option v-for="r in roles" :key="r" :value="r">{{ r }}</option></select></label>
       <label>Status<select v-model="userForm.is_active"><option :value="true">Aktif</option><option :value="false">Nonaktif</option></select></label>
       <label class="field-span-2">{{ editingUser ? 'Password baru (kosongkan jika tidak diubah)' : 'Password (minimal 10 karakter)' }}<input v-model="userForm.password" type="password" autocomplete="new-password" :required="!editingUser" minlength="10"></label>

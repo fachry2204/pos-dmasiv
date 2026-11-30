@@ -27,24 +27,28 @@ final class UserController
     public function store(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('users.manage'), 403);
+        $request->merge(['username' => strtolower(trim((string) $request->input('username')))]);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'], 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'name' => ['required', 'string', 'max:120'], 'username' => ['required', 'string', 'min:3', 'max:60', 'regex:/^[a-z0-9._-]+$/', 'unique:users,username'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:10', 'max:255'], 'role' => ['required', 'string', Rule::exists('roles', 'name')],
         ]);
         $user = DB::transaction(function () use ($data, $request): User {
-            $user = User::query()->create(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password'], 'is_active' => true]);
+            $user = User::query()->create(['name' => $data['name'], 'username' => $data['username'], 'email' => $data['email'], 'password' => $data['password'], 'is_active' => true]);
             $user->syncRoles([$data['role']]);
             $this->audit($request, 'user.created', $user, ['email' => $user->email, 'role' => $data['role']]);
             return $user;
         });
-        return response()->json($user->load('roles:id,name')->only(['id', 'name', 'email', 'is_active', 'roles']), 201);
+        return response()->json($user->load('roles:id,name')->only(['id', 'name', 'username', 'email', 'is_active', 'roles']), 201);
     }
 
     public function update(Request $request, User $user): JsonResponse
     {
         abort_unless($request->user()->can('users.manage'), 403);
+        if ($request->filled('username')) $request->merge(['username' => strtolower(trim((string) $request->input('username')))]);
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'username' => ['sometimes', 'required', 'string', 'min:3', 'max:60', 'regex:/^[a-z0-9._-]+$/', Rule::unique('users', 'username')->ignore($user->id)],
             'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['sometimes', 'nullable', 'string', 'min:10', 'max:255'],
             'role' => ['sometimes', 'required', 'string', Rule::exists('roles', 'name')],
@@ -61,7 +65,7 @@ final class UserController
         }
 
         DB::transaction(function () use ($data, $user, $request, $newRole): void {
-            $fields = array_intersect_key($data, array_flip(['name', 'email', 'is_active']));
+            $fields = array_intersect_key($data, array_flip(['name', 'username', 'email', 'is_active']));
             if (! empty($data['password'])) $fields['password'] = $data['password'];
             $user->update($fields);
             if (isset($data['role'])) $user->syncRoles([$newRole]);
@@ -71,7 +75,7 @@ final class UserController
                 'role' => $newRole, 'is_active' => $user->is_active,
             ]);
         });
-        return response()->json($user->refresh()->load('roles:id,name')->only(['id', 'name', 'email', 'is_active', 'roles']));
+        return response()->json($user->refresh()->load('roles:id,name')->only(['id', 'name', 'username', 'email', 'is_active', 'roles']));
     }
 
     private function activeOwnerCount(): int

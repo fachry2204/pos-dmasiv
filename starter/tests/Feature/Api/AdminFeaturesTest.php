@@ -58,10 +58,10 @@ final class AdminFeaturesTest extends TestCase
 
     public function test_owner_creates_user_and_deactivating_revokes_access(): void
     {
-        $created = $this->postJson('/api/users', ['name' => 'Budi Kasir', 'email' => 'budi@pos-dmasiv.test', 'password' => 'Password-Budi-2026', 'role' => 'Cashier'])
+        $created = $this->postJson('/api/users', ['name' => 'Budi Kasir', 'username' => 'budi', 'email' => 'budi@pos-dmasiv.test', 'password' => 'Password-Budi-2026', 'role' => 'Cashier'])
             ->assertCreated()->assertJsonPath('roles.0.name', 'Cashier')->json();
 
-        $token = $this->postJson('/api/login', ['email' => 'budi@pos-dmasiv.test', 'password' => 'Password-Budi-2026'])->assertOk()->json('token');
+        $token = $this->postJson('/api/login', ['username' => 'budi', 'password' => 'Password-Budi-2026'])->assertOk()->assertJsonPath('user.username', 'budi')->json('token');
         $this->app['auth']->forgetGuards();
         $this->withHeader('Authorization', 'Bearer '.$token)->getJson('/api/me')->assertOk();
 
@@ -69,7 +69,7 @@ final class AdminFeaturesTest extends TestCase
         $this->patchJson("/api/users/{$created['id']}", ['is_active' => false])->assertOk()->assertJsonPath('is_active', false);
         $this->app['auth']->forgetGuards();
         $this->withHeader('Authorization', 'Bearer '.$token)->getJson('/api/me')->assertUnauthorized();
-        $this->postJson('/api/login', ['email' => 'budi@pos-dmasiv.test', 'password' => 'Password-Budi-2026'])->assertUnprocessable();
+        $this->postJson('/api/login', ['username' => 'budi', 'password' => 'Password-Budi-2026'])->assertUnprocessable();
     }
 
     public function test_owner_cannot_lock_themselves_out_or_remove_the_last_owner(): void
@@ -86,7 +86,7 @@ final class AdminFeaturesTest extends TestCase
     {
         Sanctum::actingAs($this->makeUser('Admin Toko', 'admin-toko@pos-dmasiv.test', 'Admin'));
         $this->getJson('/api/users')->assertForbidden();
-        $this->postJson('/api/users', ['name' => 'X', 'email' => 'x@pos-dmasiv.test', 'password' => 'Password-X-2026', 'role' => 'Owner'])->assertForbidden();
+        $this->postJson('/api/users', ['name' => 'X', 'username' => 'xx', 'email' => 'x@pos-dmasiv.test', 'password' => 'Password-X-2026', 'role' => 'Owner'])->assertForbidden();
         $this->getJson('/api/roles')->assertForbidden();
         $this->getJson('/api/audit-logs')->assertOk();
     }
