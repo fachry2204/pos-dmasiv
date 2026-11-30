@@ -20,7 +20,7 @@ Repository memiliki kerangka aplikasi Laravel di root (artisan, bootstrap, confi
 2. Clone repository lalu jalankan composer install.
 3. Salin .env.example ke .env, buat database pos_dmasiv, isi kredensial MySQL.
 4. Jalankan php artisan key:generate.
-5. Publikasikan migration Spatie: php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider" --force.
+5. Migration Spatie (roles dan izin) sudah ada di repository; tidak perlu publikasi manual.
 6. Jalankan php artisan migrate --seed.
 7. Jalankan npm install, lalu npm run dev.
 8. Di terminal lain jalankan php artisan serve, buka http://127.0.0.1:8000.

@@ -66,7 +66,6 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
-          php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider" --force
 
       - name: Run database migrations and seeders
         run: php artisan migrate --seed --force
