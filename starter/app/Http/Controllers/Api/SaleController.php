@@ -26,21 +26,39 @@ final class SaleController
 
     public function store(Request $request, SaleCheckoutService $service): JsonResponse
     {
+        $data = $this->validatedCart($request, true);
+        $sale = $service->checkout($request->user(), $data);
+        return response()->json($sale, $sale->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function quote(Request $request, SaleCheckoutService $service): JsonResponse
+    {
+        $data = $this->validatedCart($request, false);
+        return response()->json($service->quote($request->user(), $data));
+    }
+
+    private function validatedCart(Request $request, bool $withPayments): array
+    {
         $channel = $request->input('channel', 'store');
         abort_unless($channel === 'event' ? $request->user()->can('pos.event') : $request->user()->can('pos.store'), 403);
-        $data = $request->validate([
-            'idempotency_key' => ['required', 'string', 'max:100'], 'channel' => ['required', 'in:store,event'],
+        $rules = [
+            'channel' => ['required', 'in:store,event'],
             'event_id' => ['required_if:channel,event', 'nullable', 'integer', 'exists:events,id'],
             'sales_person_id' => ['nullable', 'integer', 'exists:users,id'], 'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'promotion_code' => ['nullable', 'string', 'max:50'], 'voucher_code' => ['nullable', 'string', 'max:60'],
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'], 'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'], 'payments' => ['required', 'array', 'min:1'],
-            'payments.*.method' => ['required', 'in:cash,transfer,debit,credit,qris,other'],
-            'payments.*.amount' => ['required', 'numeric', 'min:0'], 'payments.*.reference_number' => ['nullable', 'string', 'max:100'],
-        ]);
-        $sale = $service->checkout($request->user(), $data);
-        return response()->json($sale, $sale->wasRecentlyCreated ? 201 : 200);
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+        ];
+        if ($withPayments) {
+            $rules += [
+                'idempotency_key' => ['required', 'string', 'max:100'],
+                'payments' => ['required', 'array', 'min:1'],
+                'payments.*.method' => ['required', 'in:cash,transfer,debit,credit,qris,other'],
+                'payments.*.amount' => ['required', 'numeric', 'min:0'], 'payments.*.reference_number' => ['nullable', 'string', 'max:100'],
+            ];
+        }
+        return $request->validate($rules);
     }
 
     public function show(Request $request, Sale $sale): JsonResponse

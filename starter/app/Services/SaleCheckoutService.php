@@ -33,116 +33,14 @@ final class SaleCheckoutService
                     return $existing;
                 }
 
-                $channel = $data['channel'];
-                $event = null;
-                $salesPersonId = null;
-                if ($channel === 'event') {
-                    if (empty($data['event_id'])) throw ValidationException::withMessages(['event_id' => 'Pilih event untuk transaksi lapangan.']);
-                    $event = Event::query()->whereKey($data['event_id'])->lockForUpdate()->firstOrFail();
-                    if ($event->status !== 'active') throw ValidationException::withMessages(['event_id' => 'Event belum aktif atau sudah ditutup.']);
-                    if (! $cashier->can('events.manage') && ! EventAssignment::query()->where('event_id', $event->id)->where('user_id', $cashier->id)->exists()) {
-                        throw ValidationException::withMessages(['event_id' => 'Akun ini tidak ditugaskan pada event tersebut.']);
-                    }
-                    $salesPersonId = (int) ($data['sales_person_id'] ?? $cashier->id);
-                    $assignmentExists = EventAssignment::query()->where('event_id', $event->id)->where('user_id', $salesPersonId)->exists();
-                    if (! $assignmentExists) throw ValidationException::withMessages(['sales_person_id' => 'Sales belum ditugaskan pada event ini.']);
-                    $location = Location::query()->whereKey($event->location_id)->firstOrFail();
-                } else {
-                    $location = Location::query()->where('type', 'main_store')->where('is_active', true)->firstOrFail();
-                }
-
-                $requestedItems = collect($data['items'])->map(fn ($item) => [
-                    'product_id' => (int) $item['product_id'], 'quantity' => (int) $item['quantity'],
-                ])->sortBy('product_id')->values();
-                $productIds = $requestedItems->pluck('product_id')->all();
-                $products = Product::query()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-                if ($products->count() !== count(array_unique($productIds))) {
-                    throw ValidationException::withMessages(['items' => 'Ada produk yang tidak ditemukan.']);
-                }
-
-                $lines = [];
-                $subtotalCents = 0;
-                foreach ($requestedItems as $requested) {
-                    $product = $products->get($requested['product_id']);
-                    if (! $product || ! $product->is_active) throw ValidationException::withMessages(['items' => 'Produk tidak aktif atau tidak tersedia.']);
-                    $unitPrice = $channel === 'event' && $product->event_price !== null
-                        ? (float) $product->event_price : (float) $product->selling_price;
-                    $lineSubtotalCents = $this->toCents($unitPrice) * $requested['quantity'];
-                    $subtotalCents += $lineSubtotalCents;
-                    $lines[] = [
-                        'product' => $product, 'quantity' => $requested['quantity'],
-                        'unit_price_cents' => $this->toCents($unitPrice),
-                        'unit_cost_cents' => $this->toCents((float) $product->cost_price),
-                        'line_subtotal_cents' => $lineSubtotalCents,
-                    ];
-                }
-
-                $customer = null;
-                $tier = null;
-                if (! empty($data['customer_id'])) {
-                    $customer = Customer::query()->whereKey($data['customer_id'])->lockForUpdate()->firstOrFail();
-                    if (! $customer->is_active) throw ValidationException::withMessages(['customer_id' => 'Pelanggan ini tidak aktif.']);
-                    if ($customer->is_member && $customer->membership_tier_id) {
-                        $tier = MembershipTier::query()->whereKey($customer->membership_tier_id)->first();
-                    }
-                }
-                $membershipDiscountCents = 0;
-                if ($customer?->is_member && $tier?->is_active) {
-                    $membershipDiscountCents = (int) round($subtotalCents * ((float) $tier->discount_percent / 100));
-                }
-
-                $promotion = null;
-                $voucher = null;
-                if (! empty($data['voucher_code'])) {
-                    $voucher = Voucher::query()->where('code', Str::upper(trim($data['voucher_code'])))->lockForUpdate()->first();
-                    if (! $voucher || ! $voucher->is_active ||
-                        ($voucher->expires_at && $voucher->expires_at->isPast()) ||
-                        ($voucher->usage_limit !== null && $voucher->usage_count >= $voucher->usage_limit) ||
-                        ($voucher->customer_id !== null && $voucher->customer_id !== $customer?->id)) {
-                        throw ValidationException::withMessages(['voucher_code' => 'Voucher tidak berlaku untuk transaksi ini.']);
-                    }
-                    $promotion = Promotion::query()->whereKey($voucher->promotion_id)->lockForUpdate()->firstOrFail();
-                } elseif (! empty($data['promotion_code'])) {
-                    $promotion = Promotion::query()->where('code', Str::upper(trim($data['promotion_code'])))->lockForUpdate()->first();
-                }
-
-                $promotionDiscountCents = 0;
-                $promotionEligibleIds = array_map(fn ($line) => $line['product']->id, $lines);
-                if ($promotion) {
-                    if (! $this->promotionIsValid($promotion, $subtotalCents, $tier?->id)) {
-                        throw ValidationException::withMessages(['promotion_code' => 'Promosi tidak aktif, belum berlaku, melewati batas pemakaian, atau tidak memenuhi syarat.']);
-                    }
-                    $promotionDiscountCents = $this->calculatePromotionDiscount($promotion, $lines, $subtotalCents);
-                    $promotionEligibleIds = $this->promotionEligibleProductIds($promotion, $lines);
-                    if ($promotionDiscountCents < 1) throw ValidationException::withMessages(['promotion_code' => 'Promosi tidak berlaku untuk produk pada keranjang ini.']);
-                }
-
-                if ($promotion && ! $promotion->stackable) {
-                    if ($promotionDiscountCents <= $membershipDiscountCents) {
-                        $promotionDiscountCents = 0;
-                        $promotion = null;
-                        $voucher = null;
-                    } else {
-                        $membershipDiscountCents = 0;
-                    }
-                }
-
-                // Apply member benefit first, then apply a stackable promotion only
-                // against the remaining value of eligible lines.
-                $allProductIds = array_map(fn ($line) => $line['product']->id, $lines);
-                $lineDiscounts = $this->allocateDiscount($lines, $membershipDiscountCents, $allProductIds);
-                if ($promotionDiscountCents > 0) {
-                    $promotionAllocations = $this->allocateDiscount($lines, $promotionDiscountCents, $promotionEligibleIds, $lineDiscounts);
-                    foreach ($promotionAllocations as $productId => $amount) {
-                        $lineDiscounts[$productId] = ($lineDiscounts[$productId] ?? 0) + $amount;
-                    }
-                }
-                $membershipDiscountCents = array_sum($this->allocateDiscount($lines, $membershipDiscountCents, $allProductIds));
-                $promotionDiscountCents = array_sum($promotionAllocations ?? []);
-                $discountCents = array_sum($lineDiscounts);
-                // Tax remains zero until a server-managed tax setting is configured.
-                $taxCents = 0;
-                $grandTotalCents = max(0, $subtotalCents - $discountCents + $taxCents);
+                [
+                    'channel' => $channel, 'event' => $event, 'salesPersonId' => $salesPersonId, 'location' => $location,
+                    'productIds' => $productIds, 'lines' => $lines, 'subtotalCents' => $subtotalCents,
+                    'customer' => $customer, 'tier' => $tier, 'promotion' => $promotion, 'voucher' => $voucher,
+                    'lineDiscounts' => $lineDiscounts, 'membershipDiscountCents' => $membershipDiscountCents,
+                    'promotionDiscountCents' => $promotionDiscountCents, 'discountCents' => $discountCents,
+                    'taxCents' => $taxCents, 'grandTotalCents' => $grandTotalCents,
+                ] = $this->price($cashier, $data, true);
                 $paidCents = 0;
                 $cashPaidCents = 0;
                 $nonCashPaidCents = 0;
@@ -233,7 +131,10 @@ final class SaleCheckoutService
                         $customer->points_balance += $pointsEarned;
                         $newTier = MembershipTier::query()->where('is_active', true)
                             ->where('minimum_points', '<=', $customer->points_balance)->orderByDesc('minimum_points')->first();
-                        if ($newTier) $customer->membership_tier_id = $newTier->id;
+                        // Points only ever upgrade a member; never downgrade a tier assigned manually.
+                        if ($newTier && (! $tier || $newTier->minimum_points > $tier->minimum_points)) {
+                            $customer->membership_tier_id = $newTier->id;
+                        }
                         $customer->save();
                         DB::table('customer_points_ledger')->insert([
                             'customer_id' => $customer->id, 'points_change' => $pointsEarned,
@@ -259,6 +160,152 @@ final class SaleCheckoutService
             }
             return $existing;
         }
+    }
+
+    /**
+     * Server-side price quote used by the POS before payment, so the cashier
+     * charges exactly what checkout will accept (promotions & vouchers included).
+     */
+    public function quote(User $cashier, array $data): array
+    {
+        $p = DB::transaction(fn (): array => $this->price($cashier, $data, false));
+        return [
+            'channel' => $p['channel'], 'location_id' => $p['location']->id,
+            'subtotal' => $this->decimal($p['subtotalCents']),
+            'membership_discount_amount' => $this->decimal($p['membershipDiscountCents']),
+            'promotion_discount_amount' => $this->decimal($p['promotionDiscountCents']),
+            'discount_amount' => $this->decimal($p['discountCents']),
+            'tax_amount' => $this->decimal($p['taxCents']),
+            'grand_total' => $this->decimal($p['grandTotalCents']),
+            'promotion_code' => $p['promotion']?->code, 'voucher_code' => $p['voucher']?->code,
+            'membership_tier' => $p['tier']?->only(['id', 'name', 'code', 'discount_percent']),
+            'items' => array_map(fn ($line) => [
+                'product_id' => $line['product']->id, 'name' => $line['product']->name, 'quantity' => $line['quantity'],
+                'unit_price' => $this->decimal($line['unit_price_cents']),
+                'discount_amount' => $this->decimal(min($line['line_subtotal_cents'], $p['lineDiscounts'][$line['product']->id] ?? 0)),
+                'line_total' => $this->decimal($line['line_subtotal_cents'] - min($line['line_subtotal_cents'], $p['lineDiscounts'][$line['product']->id] ?? 0)),
+            ], $p['lines']),
+        ];
+    }
+
+    /** Resolve location, prices and discounts. Pass $lock = true inside the checkout transaction. */
+    private function price(User $cashier, array $data, bool $lock): array
+    {
+        $channel = $data['channel'];
+        $event = null;
+        $salesPersonId = null;
+        if ($channel === 'event') {
+            if (empty($data['event_id'])) throw ValidationException::withMessages(['event_id' => 'Pilih event untuk transaksi lapangan.']);
+            $event = Event::query()->whereKey($data['event_id'])->when($lock, fn ($query) => $query->lockForUpdate())->firstOrFail();
+            if ($event->status !== 'active') throw ValidationException::withMessages(['event_id' => 'Event belum aktif atau sudah ditutup.']);
+            if (! $cashier->can('events.manage') && ! EventAssignment::query()->where('event_id', $event->id)->where('user_id', $cashier->id)->exists()) {
+                throw ValidationException::withMessages(['event_id' => 'Akun ini tidak ditugaskan pada event tersebut.']);
+            }
+            $salesPersonId = (int) ($data['sales_person_id'] ?? $cashier->id);
+            $assignmentExists = EventAssignment::query()->where('event_id', $event->id)->where('user_id', $salesPersonId)->exists();
+            if (! $assignmentExists) throw ValidationException::withMessages(['sales_person_id' => 'Sales belum ditugaskan pada event ini.']);
+            $location = Location::query()->whereKey($event->location_id)->firstOrFail();
+        } else {
+            $location = Location::query()->where('type', 'main_store')->where('is_active', true)->firstOrFail();
+        }
+
+        $requestedItems = collect($data['items'])->map(fn ($item) => [
+            'product_id' => (int) $item['product_id'], 'quantity' => (int) $item['quantity'],
+        ])->sortBy('product_id')->values();
+        $productIds = $requestedItems->pluck('product_id')->all();
+        $products = Product::query()->whereIn('id', $productIds)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
+        if ($products->count() !== count(array_unique($productIds))) {
+            throw ValidationException::withMessages(['items' => 'Ada produk yang tidak ditemukan.']);
+        }
+
+        $lines = [];
+        $subtotalCents = 0;
+        foreach ($requestedItems as $requested) {
+            $product = $products->get($requested['product_id']);
+            if (! $product || ! $product->is_active) throw ValidationException::withMessages(['items' => 'Produk tidak aktif atau tidak tersedia.']);
+            $unitPrice = $channel === 'event' && $product->event_price !== null
+                ? (float) $product->event_price : (float) $product->selling_price;
+            $lineSubtotalCents = $this->toCents($unitPrice) * $requested['quantity'];
+            $subtotalCents += $lineSubtotalCents;
+            $lines[] = [
+                'product' => $product, 'quantity' => $requested['quantity'],
+                'unit_price_cents' => $this->toCents($unitPrice),
+                'unit_cost_cents' => $this->toCents((float) $product->cost_price),
+                'line_subtotal_cents' => $lineSubtotalCents,
+            ];
+        }
+
+        $customer = null;
+        $tier = null;
+        if (! empty($data['customer_id'])) {
+            $customer = Customer::query()->whereKey($data['customer_id'])->when($lock, fn ($query) => $query->lockForUpdate())->firstOrFail();
+            if (! $customer->is_active) throw ValidationException::withMessages(['customer_id' => 'Pelanggan ini tidak aktif.']);
+            if ($customer->is_member && $customer->membership_tier_id) {
+                $tier = MembershipTier::query()->whereKey($customer->membership_tier_id)->first();
+            }
+        }
+        $membershipDiscountCents = 0;
+        if ($customer?->is_member && $tier?->is_active) {
+            $membershipDiscountCents = (int) round($subtotalCents * ((float) $tier->discount_percent / 100));
+        }
+
+        $promotion = null;
+        $voucher = null;
+        if (! empty($data['voucher_code'])) {
+            $voucher = Voucher::query()->where('code', Str::upper(trim($data['voucher_code'])))->when($lock, fn ($query) => $query->lockForUpdate())->first();
+            if (! $voucher || ! $voucher->is_active ||
+                ($voucher->expires_at && $voucher->expires_at->isPast()) ||
+                ($voucher->usage_limit !== null && $voucher->usage_count >= $voucher->usage_limit) ||
+                ($voucher->customer_id !== null && $voucher->customer_id !== $customer?->id)) {
+                throw ValidationException::withMessages(['voucher_code' => 'Voucher tidak berlaku untuk transaksi ini.']);
+            }
+            $promotion = Promotion::query()->whereKey($voucher->promotion_id)->when($lock, fn ($query) => $query->lockForUpdate())->firstOrFail();
+        } elseif (! empty($data['promotion_code'])) {
+            $promotion = Promotion::query()->where('code', Str::upper(trim($data['promotion_code'])))->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        }
+
+        $promotionDiscountCents = 0;
+        $promotionEligibleIds = array_map(fn ($line) => $line['product']->id, $lines);
+        if ($promotion) {
+            if (! $this->promotionIsValid($promotion, $subtotalCents, $tier?->id)) {
+                throw ValidationException::withMessages(['promotion_code' => 'Promosi tidak aktif, belum berlaku, melewati batas pemakaian, atau tidak memenuhi syarat.']);
+            }
+            $promotionDiscountCents = $this->calculatePromotionDiscount($promotion, $lines, $subtotalCents);
+            $promotionEligibleIds = $this->promotionEligibleProductIds($promotion, $lines);
+            if ($promotionDiscountCents < 1) throw ValidationException::withMessages(['promotion_code' => 'Promosi tidak berlaku untuk produk pada keranjang ini.']);
+        }
+
+        if ($promotion && ! $promotion->stackable) {
+            if ($promotionDiscountCents <= $membershipDiscountCents) {
+                $promotionDiscountCents = 0;
+                $promotion = null;
+                $voucher = null;
+            } else {
+                $membershipDiscountCents = 0;
+            }
+        }
+
+        // Apply member benefit first, then apply a stackable promotion only
+        // against the remaining value of eligible lines.
+        $allProductIds = array_map(fn ($line) => $line['product']->id, $lines);
+        $lineDiscounts = $this->allocateDiscount($lines, $membershipDiscountCents, $allProductIds);
+        if ($promotionDiscountCents > 0) {
+            $promotionAllocations = $this->allocateDiscount($lines, $promotionDiscountCents, $promotionEligibleIds, $lineDiscounts);
+            foreach ($promotionAllocations as $productId => $amount) {
+                $lineDiscounts[$productId] = ($lineDiscounts[$productId] ?? 0) + $amount;
+            }
+        }
+        $membershipDiscountCents = array_sum($this->allocateDiscount($lines, $membershipDiscountCents, $allProductIds));
+        $promotionDiscountCents = array_sum($promotionAllocations ?? []);
+        $discountCents = array_sum($lineDiscounts);
+        // Tax remains zero until a server-managed tax setting is configured.
+        $taxCents = 0;
+        $grandTotalCents = max(0, $subtotalCents - $discountCents + $taxCents);
+        return compact(
+            'channel', 'event', 'salesPersonId', 'location', 'productIds', 'lines', 'subtotalCents',
+            'customer', 'tier', 'promotion', 'voucher', 'lineDiscounts', 'membershipDiscountCents',
+            'promotionDiscountCents', 'discountCents', 'taxCents', 'grandTotalCents',
+        );
     }
 
     private function requestFingerprint(array $data): string
@@ -367,4 +414,5 @@ final class SaleCheckoutService
 
     private function toCents(float $amount): int { return (int) round($amount * 100); }
     private function fromCents(int $amount): float { return round($amount / 100, 2); }
+    private function decimal(int $amount): string { return number_format($amount / 100, 2, '.', ''); }
 }

@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Location;
 use App\Models\MembershipTier;
 use App\Models\Product;
+use App\Models\Promotion;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -145,6 +146,52 @@ final class SaleCheckoutTest extends TestCase
         $this->assertDatabaseCount('sales', 0);
         $this->assertDatabaseCount('stock_movements', 0);
         $this->assertDatabaseHas('stock_balances', ['product_id' => $this->product->id, 'location_id' => $this->store->id, 'quantity' => 10]);
+    }
+
+    public function test_quote_returns_server_total_with_promotion_so_non_cash_checkout_succeeds(): void
+    {
+        Promotion::query()->create([
+            'code' => 'HEMAT5K', 'name' => 'Hemat 5 ribu', 'discount_type' => 'fixed', 'applies_to' => 'order',
+            'discount_value' => 5000, 'minimum_purchase' => 0, 'is_active' => true,
+        ]);
+        $cart = ['channel' => 'store', 'promotion_code' => 'hemat5k', 'items' => [['product_id' => $this->product->id, 'quantity' => 2]]];
+
+        $this->postJson('/api/sales/quote', $cart)->assertOk()
+            ->assertJsonPath('subtotal', '20000.00')->assertJsonPath('promotion_discount_amount', '5000.00')
+            ->assertJsonPath('grand_total', '15000.00');
+        $this->assertDatabaseCount('sales', 0);
+        $this->assertDatabaseHas('stock_balances', ['product_id' => $this->product->id, 'location_id' => $this->store->id, 'quantity' => 10]);
+
+        $this->postJson('/api/sales', [...$cart, 'idempotency_key' => 'POS-TEST-QUOTE-QRIS-001', 'payments' => [['method' => 'qris', 'amount' => 15000]]])
+            ->assertCreated()->assertJsonPath('grand_total', '15000.00');
+    }
+
+    public function test_points_never_downgrade_a_manually_assigned_higher_tier(): void
+    {
+        MembershipTier::query()->create(['name' => 'Basic', 'code' => 'BASIC', 'minimum_points' => 0, 'discount_percent' => 0, 'can_earn_points' => true, 'is_active' => true]);
+        $gold = MembershipTier::query()->create(['name' => 'Gold', 'code' => 'GOLD', 'minimum_points' => 500, 'discount_percent' => 0, 'can_earn_points' => true, 'is_active' => true]);
+        $customer = Customer::query()->create([
+            'customer_code' => 'CUST-GOLD-TEST', 'name' => 'Member Gold', 'is_member' => true,
+            'membership_tier_id' => $gold->id, 'points_balance' => 0, 'is_active' => true,
+        ]);
+        $payload = $this->checkoutPayload('POS-TEST-NO-DOWNGRADE-001', 2);
+        $payload['customer_id'] = $customer->id;
+
+        $this->postJson('/api/sales', $payload)->assertCreated()->assertJsonPath('points_earned', 2);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'membership_tier_id' => $gold->id, 'points_balance' => 2]);
+    }
+
+    public function test_product_low_stock_threshold_can_be_updated(): void
+    {
+        $this->patchJson('/api/products/'.$this->product->id, ['low_stock_threshold' => 7])
+            ->assertOk()->assertJsonPath('low_stock_threshold', 7);
+    }
+
+    public function test_promotion_code_must_be_unique_case_insensitively(): void
+    {
+        $promo = ['name' => 'Promo', 'discount_type' => 'percent', 'applies_to' => 'order', 'discount_value' => 10];
+        $this->postJson('/api/promotions', [...$promo, 'code' => 'akhirtahun'])->assertCreated()->assertJsonPath('code', 'AKHIRTAHUN');
+        $this->postJson('/api/promotions', [...$promo, 'code' => 'AkhirTahun'])->assertUnprocessable()->assertJsonValidationErrors(['code']);
     }
 
     private function checkoutPayload(string $idempotencyKey, int $quantity): array

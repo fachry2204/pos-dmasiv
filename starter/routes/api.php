@@ -65,6 +65,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/vouchers', [VoucherController::class, 'store']);
 
     Route::get('/sales', [SaleController::class, 'index']);
+    Route::post('/sales/quote', [SaleController::class, 'quote'])->middleware('throttle:120,1');
     Route::post('/sales', [SaleController::class, 'store']);
     Route::get('/sales/{sale}', [SaleController::class, 'show']);
 });
