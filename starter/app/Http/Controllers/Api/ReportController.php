@@ -16,6 +16,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class ReportController
 {
+    /*
+     * Units and money that are still ours after partial refunds. Refunded units
+     * leave revenue, discount and cost together; a fully refunded line counts zero.
+     */
+    private const NET_QTY = '(sale_items.quantity - sale_items.refunded_quantity)';
+    private const NET_LINE = 'sale_items.line_total * (sale_items.quantity - sale_items.refunded_quantity) / sale_items.quantity';
+    private const NET_DISCOUNT = 'sale_items.discount_amount * (sale_items.quantity - sale_items.refunded_quantity) / sale_items.quantity';
+
     private const GROUPS = ['product', 'event', 'sales_person', 'day', 'category'];
 
     public function profit(Request $request): JsonResponse|StreamedResponse
@@ -46,12 +54,14 @@ final class ReportController
         }
 
         $totals = (array) $this->itemsQuery($filters, $from, $to)->selectRaw(
-            'COALESCE(SUM(sale_items.quantity), 0) as quantity, COALESCE(SUM(sale_items.line_total), 0) as revenue, '.
-            'COALESCE(SUM(sale_items.unit_cost_snapshot * sale_items.quantity), 0) as cost, '.
-            'COALESCE(SUM(sale_items.discount_amount), 0) as discount, COUNT(DISTINCT sales.id) as transactions'
+            'COALESCE(SUM('.self::NET_QTY.'), 0) as quantity, COALESCE(SUM('.self::NET_LINE.'), 0) as revenue, '.
+            'COALESCE(SUM(sale_items.unit_cost_snapshot * '.self::NET_QTY.'), 0) as cost, '.
+            'COALESCE(SUM('.self::NET_DISCOUNT.'), 0) as discount, COUNT(DISTINCT sales.id) as transactions'
         )->first();
         $voided = (array) $this->salesQuery($filters, $from, $to, 'void')
             ->selectRaw('COUNT(*) as count, COALESCE(SUM(grand_total), 0) as amount')->first();
+        $tax = $this->salesQuery($filters, $from, $to, ['completed', 'refunded'])
+            ->selectRaw('COALESCE(SUM(sales.tax_amount * (1 - sales.refunded_amount / NULLIF(sales.grand_total, 0))), 0) as tax')->first();
         $expenses = round((float) $this->expensesQuery($filters, $from, $to)->sum('amount'), 2);
         $gross = $this->withProfit($totals);
 
@@ -60,6 +70,7 @@ final class ReportController
             'group_by' => $groupBy,
             'summary' => [
                 ...$gross,
+                'tax_collected' => round((float) $tax->tax, 2),
                 'operating_expenses' => $expenses,
                 'net_profit' => round($gross['gross_profit'] - $expenses, 2),
                 'net_margin_percent' => $gross['revenue'] > 0 ? round(($gross['gross_profit'] - $expenses) / $gross['revenue'] * 100, 2) : 0,
@@ -70,9 +81,9 @@ final class ReportController
         ]);
     }
 
-    private function salesQuery(array $filters, Carbon $from, Carbon $to, string $status): Builder
+    private function salesQuery(array $filters, Carbon $from, Carbon $to, string|array $status): Builder
     {
-        return DB::table('sales')->where('sales.status', $status)
+        return DB::table('sales')->whereIn('sales.status', (array) $status)
             ->whereBetween('sales.completed_at', [$from, $to])
             ->when($filters['channel'] ?? null, fn ($q, $channel) => $q->where('sales.channel', $channel))
             ->when($filters['event_id'] ?? null, fn ($q, $eventId) => $q->where('sales.event_id', $eventId));
@@ -92,15 +103,15 @@ final class ReportController
 
     private function itemsQuery(array $filters, Carbon $from, Carbon $to): Builder
     {
-        return $this->salesQuery($filters, $from, $to, 'completed')
+        return $this->salesQuery($filters, $from, $to, ['completed', 'refunded'])
             ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id');
     }
 
     private function grouped(Builder $query, string $groupBy): Builder
     {
-        $metrics = 'SUM(sale_items.quantity) as quantity, SUM(sale_items.line_total) as revenue, '.
-            'SUM(sale_items.unit_cost_snapshot * sale_items.quantity) as cost, '.
-            'SUM(sale_items.discount_amount) as discount, COUNT(DISTINCT sales.id) as transactions';
+        $metrics = 'SUM('.self::NET_QTY.') as quantity, SUM('.self::NET_LINE.') as revenue, '.
+            'SUM(sale_items.unit_cost_snapshot * '.self::NET_QTY.') as cost, '.
+            'SUM('.self::NET_DISCOUNT.') as discount, COUNT(DISTINCT sales.id) as transactions';
 
         return match ($groupBy) {
             'event' => $query->leftJoin('events', 'events.id', '=', 'sales.event_id')

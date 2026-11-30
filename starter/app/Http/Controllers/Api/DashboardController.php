@@ -23,8 +23,8 @@ final class DashboardController
             default => now()->startOfDay(),
         };
         $to = now()->endOfDay();
-        $salesQuery = Sale::query()->where('status', 'completed')->whereBetween('completed_at', [$from, $to]);
-        $sales = (clone $salesQuery)->selectRaw('COALESCE(SUM(grand_total), 0) as revenue, COUNT(*) as transactions')->first();
+        $salesQuery = Sale::query()->whereIn('status', ['completed', 'refunded'])->whereBetween('completed_at', [$from, $to]);
+        $sales = (clone $salesQuery)->selectRaw('COALESCE(SUM(grand_total - refunded_amount), 0) as revenue, COUNT(*) as transactions')->first();
         $lowStock = StockBalance::query()->join('products', 'products.id', '=', 'stock_balances.product_id')
             ->where('products.is_active', true)
             ->whereRaw('(stock_balances.quantity - stock_balances.reserved_quantity) <= products.low_stock_threshold')
@@ -33,8 +33,8 @@ final class DashboardController
             ->where('status', 'completed')->latest('completed_at')->limit(8)->get([
                 'id', 'sale_number', 'channel', 'event_id', 'customer_id', 'cashier_id', 'grand_total', 'completed_at',
             ]);
-        $dailySales = Sale::query()->where('status', 'completed')->whereBetween('completed_at', [$from, $to])
-            ->selectRaw('DATE(completed_at) as day, SUM(grand_total) as total')
+        $dailySales = Sale::query()->whereIn('status', ['completed', 'refunded'])->whereBetween('completed_at', [$from, $to])
+            ->selectRaw('DATE(completed_at) as day, SUM(grand_total - refunded_amount) as total')
             ->groupBy(DB::raw('DATE(completed_at)'))->orderBy('day')->get();
         return response()->json([
             'range' => $range, 'period' => ['from' => $from->toISOString(), 'to' => $to->toISOString()],
