@@ -35,6 +35,22 @@ Tombol *Recent Deliveries* di GitHub menampilkan respons server. `pong` berarti 
 - Folder `deploy/` sebaiknya tidak bisa diakses browser selain webhook; cukup pastikan web server hanya menjalankan `github-webhook.php`.
 - Deploy hanya berjalan untuk branch `DEPLOY_BRANCH` (default `main`).
 
+## Yang dilakukan setiap deploy
+1. **Backup database** (MySQL/MariaDB) ke `storage/backups/` dalam bentuk `.sql.gz`. Hanya `DEPLOY_BACKUP_KEEP` file terbaru yang disimpan (default 10).
+2. Ambil kode dari `DEPLOY_BRANCH`, lalu `composer install --no-dev`, `npm ci`, dan `npm run build`.
+3. Masuk mode maintenance, lalu `migrate --force`. Dengan `DEPLOY_SEED_ROLES=1`, role dan izin ikut disinkronkan.
+4. Bersihkan dan buat ulang cache konfigurasi, route, dan view. Lalu `queue:restart`.
+5. Cek `APP_URL/api/health` sampai 5 kali. Kalau gagal, deploy dianggap gagal.
+6. Aplikasi kembali online.
+
+## Kalau deploy gagal
+- **Kegagalan sebelum kode berubah** (misalnya backup gagal): tidak ada yang diubah, aplikasi tetap berjalan.
+- **Kegagalan setelah kode berubah**: skrip otomatis kembali ke commit sebelumnya, menjalankan ulang dependensi dan build, lalu menyalakan aplikasi. Lihat `storage/logs/deploy.log`.
+- **Migrasi sudah jalan lalu gagal**: kode dikembalikan, tetapi skema database tidak otomatis dibalik. Sebelum melayani pengguna, cek log. Kalau perlu, pulihkan dari backup terbaru:
+  ```bash
+  gunzip -c storage/backups/NAMA_FILE.sql.gz | mysql -h HOST -u USER -p NAMA_DATABASE
+  ```
+
 ## Deploy manual
 ```bash
 cd /home/USER/.../pos-dmasiv && set -a && . deploy/deploy.env && set +a && bash deploy/deploy.sh
