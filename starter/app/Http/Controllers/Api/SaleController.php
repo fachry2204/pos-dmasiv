@@ -3,7 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Sale;
+use App\Models\User;
 use App\Services\SaleCheckoutService;
+use App\Services\SaleVoidService;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -16,6 +20,7 @@ final class SaleController
             ->when(! $request->user()->can('reports.view') && ! $request->user()->can('events.manage'), function ($query) use ($request): void {
                 $query->where(fn ($sub) => $sub->where('cashier_id', $request->user()->id)->orWhere('sales_person_id', $request->user()->id));
             })
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')->toString()))
             ->when($request->filled('channel'), fn ($query) => $query->where('channel', $request->string('channel')->toString()))
             ->when($request->filled('event_id'), fn ($query) => $query->where('event_id', $request->integer('event_id')))
             ->when($request->filled('from'), fn ($query) => $query->whereDate('completed_at', '>=', $request->date('from')))
@@ -61,10 +66,32 @@ final class SaleController
         return $request->validate($rules);
     }
 
+    public function void(Request $request, Sale $sale, SaleVoidService $service): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->can('sales.void') || $sale->cashier_id === $actor->id || $sale->sales_person_id === $actor->id, 403);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'approver_email' => [$actor->can('sales.void') ? 'nullable' : 'required', 'email'],
+            'approver_password' => ['required_with:approver_email', 'nullable', 'string'],
+        ]);
+        $approver = $actor;
+        if (! $actor->can('sales.void')) {
+            $approver = User::query()->where('email', $data['approver_email'])->first();
+            if (! $approver || ! Hash::check((string) $data['approver_password'], $approver->password)) {
+                throw ValidationException::withMessages(['approver_email' => 'Email atau password supervisor tidak sesuai.']);
+            }
+            if ($approver->id === $actor->id || ! $approver->can('sales.void')) {
+                throw ValidationException::withMessages(['approver_email' => 'Akun ini tidak berwenang menyetujui pembatalan transaksi.']);
+            }
+        }
+        return response()->json($service->void($sale, $actor, $approver, trim($data['reason'])));
+    }
+
     public function show(Request $request, Sale $sale): JsonResponse
     {
         abort_unless($request->user()->can('reports.view') || $request->user()->can('events.manage') ||
             $sale->cashier_id === $request->user()->id || $sale->sales_person_id === $request->user()->id, 403);
-        return response()->json($sale->load(['items.product', 'payments', 'customer.membershipTier', 'event', 'cashier', 'salesPerson', 'location']));
+        return response()->json($sale->load(['items.product', 'payments', 'customer.membershipTier', 'event', 'cashier', 'salesPerson', 'location', 'voidedBy:id,name', 'voidApprover:id,name']));
     }
 }

@@ -52,6 +52,6 @@ Jalankan php artisan test dan npm run build. Gunakan database testing terpisah. 
 - Implementasi offline-first POS dan sinkronisasi multi-device (rancangan tersedia di docs/OFFLINE_FIRST_POS.md).
 - Integrasi printer thermal langsung, auto-cut, dan cash drawer.
 - Pembelian supplier end-to-end.
-- Refund/void dengan approval.
+- Refund sebagian (partial refund). Void penuh dengan persetujuan supervisor sudah tersedia di halaman Transaksi.
 - Kas shift, biaya operasional, laporan laba-rugi final.
 - Feature tests lengkap untuk seluruh role, promosi, loyalty points, closing event dan race condition.

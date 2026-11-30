@@ -16,7 +16,7 @@ final class RolesAndPermissionsSeeder extends Seeder
         $permissions = [
             'dashboard.view', 'products.view', 'products.manage', 'inventory.view', 'inventory.manage',
             'purchases.manage', 'transfers.manage', 'events.manage', 'pos.store', 'pos.event',
-            'sales.view', 'customers.manage', 'memberships.manage', 'promotions.manage', 'events.close',
+            'sales.view', 'sales.void', 'customers.manage', 'memberships.manage', 'promotions.manage', 'events.close',
             'reports.view', 'users.manage', 'settings.manage',
         ];
 
