@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AuditLogController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\StockCountController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MembershipTierController;
@@ -44,6 +46,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/inventory/low-stock', [InventoryController::class, 'lowStock']);
     Route::post('/inventory/adjustments', [StockAdjustmentController::class, 'store']);
     Route::get('/inventory/movements', [StockAdjustmentController::class, 'movements']);
+    Route::get('/stock-counts', [StockCountController::class, 'index']);
+    Route::post('/stock-counts', [StockCountController::class, 'store']);
+    Route::get('/stock-counts/{stockCount}', [StockCountController::class, 'show']);
+    Route::post('/stock-counts/{stockCount}/items', [StockCountController::class, 'record']);
+    Route::post('/stock-counts/{stockCount}/finalize', [StockCountController::class, 'finalize']);
+    Route::post('/stock-counts/{stockCount}/cancel', [StockCountController::class, 'cancel']);
 
     Route::get('/suppliers', [SupplierController::class, 'index']);
     Route::post('/suppliers', [SupplierController::class, 'store']);
@@ -79,6 +87,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::patch('/users/{user}', [UserController::class, 'update']);
     Route::get('/roles', [UserController::class, 'roles']);
     Route::get('/audit-logs', [AuditLogController::class, 'index']);
+    Route::get('/notifications', NotificationController::class);
 
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::patch('/customers/{customer}', [CustomerController::class, 'update']);

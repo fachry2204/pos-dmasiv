@@ -15,6 +15,7 @@ import Suppliers from './pages/Suppliers.vue';
 import Expenses from './pages/Expenses.vue';
 import Payables from './pages/Payables.vue';
 import Settings from './pages/Settings.vue';
+import StockCounts from './pages/StockCounts.vue';
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
@@ -26,6 +27,7 @@ const routes = [
   { path: '/inventory', component: Inventory, meta: { title: 'Stok Gudang', section: 'Inventory' } },
   { path: '/purchases', component: Purchases, meta: { title: 'Barang Masuk', section: 'Inventory' } },
   { path: '/suppliers', component: Suppliers, meta: { title: 'Supplier', section: 'Inventory' } },
+  { path: '/stock-counts', component: StockCounts, meta: { title: 'Stok Opname', section: 'Inventory' } },
   { path: '/transfers', component: Transfers, meta: { title: 'Transfer Stok', section: 'Inventory' } },
   { path: '/events', component: Events, meta: { title: 'Manajemen Event', section: 'Event Management' } },
   { path: '/events/:id/closing', component: EventClosing, props: true, meta: { title: 'Tutup Event', section: 'Event Management' } },
