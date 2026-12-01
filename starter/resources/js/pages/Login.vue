@@ -48,7 +48,7 @@ async function submit() {
         <img :src="planeSrc" alt="" class="login-plane-img">
         <div class="visual-content">
           <span class="visual-tag">D'MASIV · TOTAL CONTROL</span>
-          <h2>System Informasi<br><span>Stok Opname Merchandise</span></h2>
+          <h2>System Informasi <span>Stok Opname Merchandise</span></h2>
           <p>Dari toko sampai event, pantau setiap transaksi dan bangun loyalitas pelanggan D'MASIV.</p>
           <div class="visual-stats"><div><strong>01</strong><small>Inventory</small></div><div><strong>02</strong><small>Point of Sale</small></div><div><strong>03</strong><small>Event Sales</small></div></div>
         </div>
@@ -82,7 +82,7 @@ async function submit() {
 .login-btn:disabled { opacity: .6; cursor: wait; }
 .login-foot { position: static; margin: 0; flex: none; font-size: 14px; color: #b07c85; }
 .login-visual { padding: 28px 28px 28px 0; background: none; }
-.login-card { position: relative; height: 100%; min-height: calc(100vh - 56px); border-radius: 44px; overflow: hidden; color: #fff; padding: clamp(40px, 6vw, 96px); background: radial-gradient(ellipse 70% 60% at 78% 18%, #a0203d 0%, rgba(160,32,61,0) 70%), radial-gradient(ellipse 60% 70% at 20% 95%, #5c0d1c 0%, rgba(92,13,28,0) 70%), linear-gradient(160deg, #8a1126 0%, #5a0a18 45%, #2a060c 100%); }
+.login-card { position: relative; height: 100%; min-height: calc(100vh - 56px); border-radius: 44px; overflow: hidden; color: #fff; padding: clamp(40px, 4.5vw, 60px); background: radial-gradient(ellipse 70% 60% at 78% 18%, #a0203d 0%, rgba(160,32,61,0) 70%), radial-gradient(ellipse 60% 70% at 20% 95%, #5c0d1c 0%, rgba(92,13,28,0) 70%), linear-gradient(160deg, #8a1126 0%, #5a0a18 45%, #2a060c 100%); }
 .visual-grid { position: absolute; inset: 0; background-image: linear-gradient(#ffffff0c 1px, transparent 1px), linear-gradient(90deg, #ffffff0c 1px, transparent 1px); background-size: 56px 56px; }
 .deco-swirl { position: absolute; inset: 0; width: 100%; height: 100%; color: #ffb3c0; opacity: .5; }
 .login-plane-img { position: absolute; right: -40px; top: 200px; width: 620px; opacity: .16; transform: rotate(-14deg); filter: brightness(1.6) saturate(.8); }
@@ -102,4 +102,17 @@ async function submit() {
   .login-panel { min-height: 100vh; }
   .login-heading h1 { font-size: clamp(24px, 7vw, 36px); }
 }
+
+/* Centred login column; right-hand heading on one line. */
+.login-panel { align-items: center; text-align: center; }
+.login-brand { justify-content: center; }
+.login-brand > div:last-child { text-align: left; }
+.login-body { width: 100%; align-items: center; }
+.login-heading { width: 100%; }
+.login-heading p { margin: 0 auto; }
+.login-form { width: min(100%, 420px); margin-left: auto; margin-right: auto; }
+.login-form label { text-align: left; }
+.login-form input { width: 100%; }
+.login-foot { text-align: center; }
+.visual-content h2 { font-size: clamp(20px, 2.05vw, 28px); white-space: nowrap; letter-spacing: -.3px; }
 </style>
