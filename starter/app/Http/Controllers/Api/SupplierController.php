@@ -14,10 +14,8 @@ final class SupplierController
     {
         abort_unless($request->user()->can('purchases.manage') || $request->user()->can('inventory.manage'), 403);
         return response()->json(Supplier::query()->withCount(['purchases' => fn ($q) => $q->where('status', 'received')])
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->toString().'%';
-                $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('code', 'like', $term)->orWhere('phone', 'like', $term));
-            })
+            ->when($request->filled('search'), fn ($query) => \App\Support\WordSearch::apply($query, $request->string('search')->toString(), fn ($q, $like) => $q
+                ->where('name', 'like', $like)->orWhere('code', 'like', $like)->orWhere('phone', 'like', $like)->orWhere('contact_person', 'like', $like)))
             ->when($request->boolean('active_only'), fn ($q) => $q->where('is_active', true))
             ->orderBy('name')->paginate(min(max($request->integer('per_page', 50), 1), 200)));
     }

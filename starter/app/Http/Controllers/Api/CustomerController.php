@@ -19,14 +19,11 @@ final class CustomerController
     {
         abort_unless($request->user()->can('customers.manage') || $request->user()->can('pos.store') || $request->user()->can('pos.event'), 403);
         $customers = Customer::query()->with('membershipTier:id,name,code,discount_percent')
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->toString().'%';
-                $query->where(fn ($sub) => $sub->where('name', 'like', $term)
-                    ->orWhere('phone', 'like', $term)->orWhere('member_number', 'like', $term)
-                    ->orWhere('customer_code', 'like', $term));
-            })
+            ->when($request->filled('search'), fn ($query) => \App\Support\WordSearch::apply($query, $request->string('search')->toString(), fn ($q, $like) => $q
+                ->where('name', 'like', $like)->orWhere('phone', 'like', $like)->orWhere('member_number', 'like', $like)
+                ->orWhere('customer_code', 'like', $like)->orWhere('email', 'like', $like)))
             ->when($request->filled('member'), fn ($query) => $query->where('is_member', $request->boolean('member')))
-            ->latest('id')->paginate(min(max($request->integer('per_page', 15), 1), 100));
+            ->latest('id')->paginate(min(max($request->integer('per_page', 15), 1), 500));
         return response()->json($customers);
     }
 

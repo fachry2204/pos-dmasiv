@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import api, { dateOnly, errorMessage, money, unwrapPage } from '../lib/api';
+import SmartSearchInput from '../components/SmartSearchInput.vue';
 
 const purchases = ref([]); const suppliers = ref([]); const products = ref([]); const locations = ref([]);
 const loading = ref(false); const saving = ref(false); const error = ref(''); const notice = ref(''); const statusFilter = ref('');
@@ -20,7 +21,7 @@ async function load() {
     const [pu, su, pr, lo] = await Promise.all([
       api.get('/purchases', { params: { status: statusFilter.value || undefined, per_page: 100 } }),
       api.get('/suppliers', { params: { active_only: 1, per_page: 200 } }),
-      api.get('/products', { params: { per_page: 100 } }),
+      api.get('/products', { params: { per_page: 500 } }),
       api.get('/inventory/locations'),
     ]);
     purchases.value = unwrapPage(pu); suppliers.value = unwrapPage(su); products.value = unwrapPage(pr).filter(p => p.is_active); locations.value = unwrapPage(lo);
@@ -28,6 +29,7 @@ async function load() {
 }
 function openCreate() { form.value = blank(); pick.value = { product_id: '', quantity: 1, unit_cost: 0 }; error.value = ''; modal.value = true; }
 function onPickProduct() { const p = product(pick.value.product_id); if (p) pick.value.unit_cost = Number(p.cost_price || 0); }
+function scanAddLine(p) { pick.value.product_id = p.id; onPickProduct(); addLine(); const line = form.value.items.find(i => i.product_id === p.id); return { ok: true, text: `Ditambahkan · total ${line?.quantity || 1} unit` }; }
 function addLine() {
   const p = product(pick.value.product_id); if (!p || pick.value.quantity < 1) return;
   const existing = form.value.items.find(i => i.product_id === p.id);
@@ -97,7 +99,7 @@ onMounted(load);
       <label>Jatuh tempo<input v-model="form.due_date" type="date" :min="form.purchase_date" placeholder="Kosongkan jika tunai"></label>
     </div>
     <div class="form-divider"></div><p class="section-subtitle">Barang</p>
-    <div class="add-line"><select v-model="pick.product_id" @change="onPickProduct"><option value="">Pilih produk</option><option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }} — {{ p.sku }}</option></select><input v-model.number="pick.quantity" type="number" min="1" style="width:80px" title="Qty"><input v-model.number="pick.unit_cost" type="number" min="0" style="width:120px" title="Harga beli per unit"><button type="button" class="btn btn-secondary" @click="addLine">Tambah</button></div>
+    <div class="add-line"><SmartSearchInput :items="products" :fields="(p) => [p.name, p.sku, p.barcode, p.category?.name]" :exact="(p) => [p.barcode, p.sku]" :meta="(p) => [p.sku, p.barcode].filter(Boolean).join(' · ')" scan scan-title="Scan barang masuk" placeholder="Ketik atau scan produk untuk menambah…" @select="(p) => { pick.product_id = p.id; onPickProduct(); addLine(); }" :scan-action="scanAddLine" /><input v-model.number="pick.quantity" type="number" min="1" style="width:80px" title="Qty"><input v-model.number="pick.unit_cost" type="number" min="0" style="width:120px" title="Harga beli per unit"><button type="button" class="btn btn-secondary" @click="addLine">Tambah</button></div>
     <div class="table-wrap" v-if="form.items.length"><table><thead><tr><th>Produk</th><th class="align-right">Qty</th><th class="align-right">Harga beli / unit</th><th class="align-right">Modal saat ini</th><th class="align-right">Jumlah</th><th></th></tr></thead><tbody>
       <tr v-for="item in form.items" :key="item.product_id"><td><b>{{ product(item.product_id)?.name }}</b></td><td class="align-right"><input v-model.number="item.quantity" class="table-input" type="number" min="1"></td><td class="align-right"><input v-model.number="item.unit_cost" class="table-input" style="width:110px" type="number" min="0"></td><td class="align-right" :class="Number(item.unit_cost) > Number(product(item.product_id)?.cost_price) ? 'text-red' : 'text-muted'">{{ money(product(item.product_id)?.cost_price) }}</td><td class="align-right">{{ money(item.quantity * item.unit_cost) }}</td><td><button type="button" class="remove-line" @click="form.items = form.items.filter(i => i !== item)">×</button></td></tr>
     </tbody></table></div>

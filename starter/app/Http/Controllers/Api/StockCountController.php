@@ -27,7 +27,7 @@ final class StockCountController
     public function show(Request $request, StockCount $stockCount): JsonResponse
     {
         abort_unless($request->user()->can('inventory.manage'), 403);
-        return response()->json($stockCount->load(['items.product:id,sku,name,unit', 'location:id,name']));
+        return response()->json($stockCount->load(['items.product:id,sku,barcode,name,unit', 'location:id,name']));
     }
 
     public function record(Request $request, StockCount $stockCount, StockCountService $service): JsonResponse
