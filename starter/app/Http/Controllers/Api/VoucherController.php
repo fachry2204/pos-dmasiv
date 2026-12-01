@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Voucher;
 use Illuminate\Http\JsonResponse;
+use App\Support\SafeDelete;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -28,5 +29,14 @@ final class VoucherController
         ]);
         $voucher = Voucher::query()->create([...$data, 'code' => Str::upper($data['code'] ?? 'VCH-'.Str::random(8)), 'is_active' => true]);
         return response()->json($voucher->load(['promotion', 'customer']), 201);
+    }
+
+    public function destroy(Request $request, Voucher $voucher): JsonResponse
+    {
+        abort_unless($request->user()->can('promotions.manage'), 403);
+        SafeDelete::guard('Voucher', ['transaksi' => (int) $voucher->usage_count + SafeDelete::count('sales', 'voucher_code', $voucher->code)]);
+        SafeDelete::audit($request, 'voucher.deleted', Voucher::class, $voucher->id, ['code' => $voucher->code]);
+        $voucher->delete();
+        return response()->json(['message' => 'Voucher dihapus.']);
     }
 }

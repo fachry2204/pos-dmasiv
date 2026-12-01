@@ -22,7 +22,7 @@ final class PurchaseService
         try {
             $purchase = DB::transaction(function () use ($data, $actorId): Purchase {
                 $existing = Purchase::query()->where('idempotency_key', $data['idempotency_key'])->first();
-                if ($existing) return $existing;
+                if ($existing) return $this->assertSameRequest($existing, $data, $actorId);
 
                 $supplier = Supplier::query()->findOrFail($data['supplier_id']);
                 if (! $supplier->is_active) throw ValidationException::withMessages(['supplier_id' => 'Supplier tidak aktif.']);
@@ -61,6 +61,7 @@ final class PurchaseService
             // A concurrent request with the same idempotency key won the race.
             $purchase = Purchase::query()->where('idempotency_key', $data['idempotency_key'])->first();
             if (! $purchase) throw $exception;
+            $this->assertSameRequest($purchase, $data, $actorId);
         }
 
         if (! empty($data['receive_now']) && $purchase->status === 'draft') {
@@ -69,6 +70,20 @@ final class PurchaseService
             return $received;
         }
         return $purchase->load(['items.product', 'supplier', 'location']);
+    }
+
+    /** A reused idempotency key must come from the same user with the same contents, otherwise it is refused. */
+    private function assertSameRequest(Purchase $existing, array $data, int $actorId): Purchase
+    {
+        $wanted = collect($data['items'])->map(fn ($i) => (int) $i['product_id'].':'.(int) $i['quantity'].':'.$this->toCents((float) $i['unit_cost']))->sort()->values()->all();
+        $stored = $existing->items()->get()->map(fn ($i) => (int) $i->product_id.':'.(int) $i->quantity.':'.$this->toCents((float) $i->unit_cost))->sort()->values()->all();
+        $same = (int) $existing->created_by === $actorId && (int) $existing->supplier_id === (int) $data['supplier_id']
+            && (int) $existing->location_id === (int) $data['location_id'] && $wanted === $stored;
+        if (! $same) {
+            throw ValidationException::withMessages(['idempotency_key' => 'Kunci pembelian ini sudah dipakai untuk isi pembelian yang berbeda.']);
+        }
+
+        return $existing;
     }
 
     public function receive(Purchase $purchase, int $actorId, bool $updateCostPrice = true): Purchase

@@ -33,15 +33,17 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::post('/me/password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
 
     Route::get('/dashboard', DashboardController::class);
     Route::get('/dashboard/insights', \App\Http\Controllers\Api\DashboardInsightController::class);
 
     Route::post('/products/generate-barcodes', [ProductController::class, 'generateBarcodes']);
-    Route::apiResource('products', ProductController::class)->only(['index', 'show', 'store', 'update']);
+    Route::apiResource('products', ProductController::class)->only(['index', 'show', 'store', 'update', 'destroy']);
     Route::get('/categories', [CategoryController::class, 'index']);
     Route::post('/categories', [CategoryController::class, 'store']);
     Route::patch('/categories/{category}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
 
     Route::get('/inventory/summary', [InventoryController::class, 'summary']);
     Route::get('/inventory/locations', [InventoryController::class, 'locations']);
@@ -58,6 +60,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/suppliers', [SupplierController::class, 'index']);
     Route::post('/suppliers', [SupplierController::class, 'store']);
     Route::patch('/suppliers/{supplier}', [SupplierController::class, 'update']);
+    Route::delete('/suppliers/{supplier}', [SupplierController::class, 'destroy']);
     Route::get('/purchases', [PurchaseController::class, 'index']);
     Route::post('/purchases', [PurchaseController::class, 'store']);
     Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
@@ -76,6 +79,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/events', [EventController::class, 'index']);
     Route::post('/events', [EventController::class, 'store']);
     Route::get('/events/{event}', [EventController::class, 'show']);
+    Route::patch('/events/{event}', [EventController::class, 'update']);
+    Route::delete('/events/{event}', [EventController::class, 'destroy']);
     Route::post('/events/{event}/activate', [EventController::class, 'activate']);
     Route::post('/events/{event}/assignments', [EventController::class, 'assign']);
     Route::post('/events/{event}/closing', [EventClosingController::class, 'store']);
@@ -93,6 +98,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::patch('/customers/{customer}', [CustomerController::class, 'update']);
+    Route::delete('/customers/{customer}', [CustomerController::class, 'destroy']);
     Route::post('/customers/{customer}/redeem-points', [CustomerController::class, 'redeemPoints']);
     Route::post('/customers', [CustomerController::class, 'store']);
     Route::post('/customers/{customer}/activate-member', [CustomerController::class, 'activateMember']);
@@ -104,8 +110,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/promotions', [PromotionController::class, 'index']);
     Route::post('/promotions', [PromotionController::class, 'store']);
     Route::patch('/promotions/{promotion}', [PromotionController::class, 'update']);
+    Route::delete('/promotions/{promotion}', [PromotionController::class, 'destroy']);
     Route::get('/vouchers', [VoucherController::class, 'index']);
     Route::post('/vouchers', [VoucherController::class, 'store']);
+    Route::delete('/vouchers/{voucher}', [VoucherController::class, 'destroy']);
 
     Route::get('/reports/profit', [ReportController::class, 'profit']);
     Route::get('/expenses', [ExpenseController::class, 'index']);

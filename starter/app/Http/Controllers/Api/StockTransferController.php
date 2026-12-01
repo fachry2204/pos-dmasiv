@@ -27,7 +27,7 @@ final class StockTransferController
             'to_location_id' => ['required', 'integer', 'different:from_location_id', 'exists:locations,id'],
             'notes' => ['nullable', 'string'], 'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         ]);
         $transfer = $service->createAndDispatch($data, $request->user()->id);
         return response()->json($transfer, $transfer->wasRecentlyCreated ? 201 : 200);

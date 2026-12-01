@@ -14,7 +14,7 @@ final class EventClosingController
     {
         abort_unless($request->user()->can('events.manage'), 403);
         $data = $request->validate([
-            'notes' => ['nullable', 'string'], 'items' => ['required', 'array'],
+            'notes' => ['nullable', 'string'], 'items' => ['present', 'array'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.counted_quantity' => ['required', 'integer', 'min:0'],
             'items.*.return_quantity' => ['required', 'integer', 'min:0'],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Supplier;
 use Illuminate\Http\JsonResponse;
+use App\Support\SafeDelete;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -47,5 +48,14 @@ final class SupplierController
             'address' => ['sometimes', 'nullable', 'string'], 'notes' => ['sometimes', 'nullable', 'string'],
             'is_active' => ['sometimes', 'boolean'],
         ];
+    }
+
+    public function destroy(Request $request, Supplier $supplier): JsonResponse
+    {
+        abort_unless($request->user()->can('purchases.manage'), 403);
+        SafeDelete::guard('Supplier', ['pembelian' => SafeDelete::count('purchases', 'supplier_id', $supplier->id)]);
+        SafeDelete::audit($request, 'supplier.deleted', Supplier::class, $supplier->id, ['code' => $supplier->code, 'name' => $supplier->name]);
+        $supplier->delete();
+        return response()->json(['message' => 'Supplier dihapus.']);
     }
 }

@@ -40,12 +40,12 @@ final class PurchaseController
             'supplier_invoice_number' => ['nullable', 'string', 'max:80'],
             'purchase_date' => ['required', 'date', 'before_or_equal:today'],
             'due_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
-            'discount_amount' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'], 'notes' => ['nullable', 'string'],
             'receive_now' => ['sometimes', 'boolean'], 'update_cost_price' => ['sometimes', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'items.*.unit_cost' => ['required', 'numeric', 'min:0', 'max:999999999999'],
         ]);
         $purchase = $service->create($data, $request->user()->id);
         return response()->json($purchase, $purchase->wasRecentlyCreated ? 201 : 200);

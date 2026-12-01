@@ -55,14 +55,14 @@ final class SaleController
             'promotion_code' => ['nullable', 'string', 'max:50'], 'voucher_code' => ['nullable', 'string', 'max:60'],
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'], 'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
         ];
         if ($withPayments) {
             $rules += [
                 'idempotency_key' => ['required', 'string', 'max:100'],
                 'payments' => ['required', 'array', 'min:1'],
                 'payments.*.method' => ['required', 'in:cash,transfer,debit,credit,qris,other'],
-                'payments.*.amount' => ['required', 'numeric', 'min:0'], 'payments.*.reference_number' => ['nullable', 'string', 'max:100'],
+                'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:999999999999'], 'payments.*.reference_number' => ['nullable', 'string', 'max:100'],
             ];
         }
         return $request->validate($rules);
@@ -77,16 +77,7 @@ final class SaleController
             'approver_email' => [$actor->can('sales.void') ? 'nullable' : 'required', 'email'],
             'approver_password' => ['required_with:approver_email', 'nullable', 'string'],
         ]);
-        $approver = $actor;
-        if (! $actor->can('sales.void')) {
-            $approver = User::query()->where('email', $data['approver_email'])->first();
-            if (! $approver || ! Hash::check((string) $data['approver_password'], $approver->password)) {
-                throw ValidationException::withMessages(['approver_email' => 'Email atau password supervisor tidak sesuai.']);
-            }
-            if ($approver->id === $actor->id || ! $approver->can('sales.void')) {
-                throw ValidationException::withMessages(['approver_email' => 'Akun ini tidak berwenang menyetujui pembatalan transaksi.']);
-            }
-        }
+        $approver = SupervisorApproval::resolve($actor, $data, 'sales.void');
         return response()->json($service->void($sale, $actor, $approver, trim($data['reason'])));
     }
 

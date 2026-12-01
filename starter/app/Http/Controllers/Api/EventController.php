@@ -6,6 +6,9 @@ use App\Models\Event;
 use App\Models\EventAssignment;
 use App\Models\Location;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Carbon;
+use App\Support\SafeDelete;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -82,5 +85,64 @@ final class EventController
             ['assignment_role' => $data['assignment_role'], 'assigned_by' => $request->user()->id],
         );
         return response()->json($assignment->load('user'), 201);
+    }
+
+    public function update(Request $request, Event $event): JsonResponse
+    {
+        abort_unless($request->user()->can('events.manage'), 403);
+        if (in_array($event->status, ['closed', 'completed'], true)) {
+            throw ValidationException::withMessages(['status' => 'Event yang sudah ditutup tidak dapat diubah.']);
+        }
+        $data = $request->validate([
+            'event_code' => ['sometimes', 'required', 'string', 'max:50', 'alpha_dash', Rule::unique('events', 'event_code')->ignore($event->id)],
+            'name' => ['sometimes', 'required', 'string', 'max:180'], 'venue' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:255'], 'starts_at' => ['sometimes', 'required', 'date'],
+            'ends_at' => ['sometimes', 'required', 'date'], 'manager_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
+            'notes' => ['sometimes', 'nullable', 'string'],
+        ]);
+        $starts = isset($data['starts_at']) ? Carbon::parse($data['starts_at']) : $event->starts_at;
+        $ends = isset($data['ends_at']) ? Carbon::parse($data['ends_at']) : $event->ends_at;
+        if ($ends->lte($starts)) {
+            throw ValidationException::withMessages(['ends_at' => 'Waktu selesai harus setelah waktu mulai.']);
+        }
+        DB::transaction(function () use ($event, $data, $request): void {
+            $fields = array_intersect_key($data, array_flip(['name', 'venue', 'starts_at', 'ends_at', 'manager_id', 'notes']));
+            if (isset($data['event_code'])) $fields['event_code'] = Str::upper($data['event_code']);
+            $event->update($fields);
+            if (isset($data['name']) || array_key_exists('address', $data) || array_key_exists('venue', $data)) {
+                $event->location()->update(array_filter([
+                    'name' => isset($data['name']) ? 'Stok Event - '.$data['name'] : null,
+                    'address' => $data['address'] ?? $data['venue'] ?? null,
+                ], fn ($v) => $v !== null));
+            }
+            if (! empty($data['manager_id'])) {
+                EventAssignment::query()->firstOrCreate(['event_id' => $event->id, 'user_id' => $data['manager_id']], ['assignment_role' => 'manager', 'assigned_by' => $request->user()->id]);
+            }
+            SafeDelete::audit($request, 'event.updated', Event::class, $event->id, ['changed' => array_keys($data)]);
+        });
+        return response()->json($event->refresh()->load(['location', 'manager']));
+    }
+
+    public function destroy(Request $request, Event $event): JsonResponse
+    {
+        abort_unless($request->user()->can('events.manage'), 403);
+        if ($event->status !== 'prepared') {
+            throw ValidationException::withMessages(['delete' => 'Hanya event yang masih disiapkan yang dapat dihapus. Event aktif atau selesai tetap disimpan sebagai riwayat.']);
+        }
+        SafeDelete::guard('Event', [
+            'penjualan' => SafeDelete::count('sales', 'event_id', $event->id),
+            'penutupan event' => SafeDelete::count('event_closings', 'event_id', $event->id),
+            'transfer stok' => DB::table('stock_transfers')->where(fn ($q) => $q->where('from_location_id', $event->location_id)->orWhere('to_location_id', $event->location_id))->count(),
+            'riwayat stok' => SafeDelete::count('stock_movements', 'location_id', $event->location_id),
+            'biaya' => SafeDelete::count('expenses', 'event_id', $event->id),
+        ]);
+        DB::transaction(function () use ($event, $request): void {
+            SafeDelete::audit($request, 'event.deleted', Event::class, $event->id, ['event_code' => $event->event_code, 'name' => $event->name]);
+            $locationId = $event->location_id;
+            DB::table('stock_balances')->where('location_id', $locationId)->delete();
+            $event->delete();
+            DB::table('locations')->where('id', $locationId)->delete();
+        });
+        return response()->json(['message' => 'Event dihapus.']);
     }
 }
