@@ -1,10 +1,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import api, { dateTime, errorMessage, money, unwrapPage } from '../lib/api';
+import { permissions } from '../lib/auth';
 
 const tab = ref('store');
+if (!permissions.value.includes('settings.manage') && permissions.value.includes('users.manage')) tab.value = 'users';
 const error = ref(''); const notice = ref('');
-const TABS = [['store', 'Toko & Pajak'], ['users', 'Pengguna & Role'], ['logs', 'Log Aktivitas']];
+const ALL_TABS = [['store', 'Toko & Pajak', 'settings.manage'], ['users', 'Pengguna & Role', 'users.manage'], ['logs', 'Log Aktivitas', 'settings.manage']];
+const TABS = computed(() => ALL_TABS.filter(([, , perm]) => permissions.value.includes(perm)).map(([value, label]) => [value, label]));
 
 /* Toko & pajak */
 const settings = ref({ store_name: '', store_address: '', store_phone: '', receipt_footer: '', tax_percent: 0, points_redeem_rate: 0 });
