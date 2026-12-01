@@ -31,6 +31,8 @@ final class QaFixesTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The SPA page uses @vite(); CI has no built assets, so these tests do not need the manifest.
+        $this->withoutVite();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->store = Location::query()->create(['code' => 'TOKO-QA', 'name' => 'Toko QA', 'type' => 'main_store', 'is_active' => true]);
         $this->product = Product::query()->create(['sku' => 'QA-001', 'name' => 'Produk QA', 'unit' => 'pcs', 'cost_price' => 5000, 'selling_price' => 10000, 'is_active' => true]);
