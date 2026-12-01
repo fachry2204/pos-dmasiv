@@ -55,3 +55,15 @@ export function dateOnly(value) {
 }
 
 export default api;
+
+/** Asks for confirmation, runs a DELETE request and reports the outcome (the server explains why something cannot be deleted). */
+export async function deleteWithConfirm(question, url) {
+  if (!window.confirm(question)) return { cancelled: true };
+  try {
+    const { data } = await api.delete(url);
+    return { ok: true, message: data?.message || 'Data dihapus.' };
+  } catch (e) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return { ok: false, message: errorMessage(e) };
+  }
+}

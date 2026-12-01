@@ -92,3 +92,22 @@ html, body { overflow-x: clip; }
   .pos-layout { grid-template-columns: minmax(0, 1fr); }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Destructive actions */
+.danger-action { color: #b3122e !important; }
+.danger-action:hover { background: #fbeef1 !important; }
+.danger-btn { color: #b3122e !important; border-color: #f1c7ce !important; }
+.danger-btn:hover { background: #fbeef1 !important; }
+
+/* Products sold in variants (POS tile + picker) */
+.pos-group { position: relative; }
+.variant-badge { position: absolute; right: 9px; top: 9px; background: #9b1230; color: #fff; border-radius: 10px; font-size: 10px; font-weight: 800; padding: 3px 8px; }
+.variant-picker .picker-attr { margin-bottom: 12px; }
+.variant-picker .picker-attr label { display: block; font-size: 11px; font-weight: 700; color: #5a4a4d; margin-bottom: 6px; }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.picker-chip { border: 1px solid #efd5da; background: #fbeef1; color: #9b1230; border-radius: 20px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.picker-chip.on { background: #9b1230; border-color: #9b1230; color: #fff; }
+.picker-chip.off:not(.on) { background: #f1ecec; border-color: #e6dfe0; color: #aaa0a2; text-decoration: line-through; }
+.picker-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #fbf5f6; border-radius: 12px; padding: 12px 14px; margin: 4px 0 12px; }
+.picker-card small { display: block; color: #8a7d80; font-size: 12px; margin-top: 3px; }
+.picker-card strong { font: 800 19px Manrope, sans-serif; color: #9b1230; white-space: nowrap; }

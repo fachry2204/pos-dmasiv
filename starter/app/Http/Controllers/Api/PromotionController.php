@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Promotion;
 use Illuminate\Http\JsonResponse;
+use App\Support\SafeDelete;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,7 +25,7 @@ final class PromotionController
         abort_unless($request->user()->can('promotions.manage'), 403);
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:180'], 'is_active' => ['sometimes', 'boolean'],
-            'minimum_purchase' => ['sometimes', 'nullable', 'numeric', 'min:0'], 'maximum_discount' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'minimum_purchase' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999999'], 'maximum_discount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999999'],
             'starts_at' => ['sometimes', 'nullable', 'date'], 'ends_at' => ['sometimes', 'nullable', 'date'],
             'usage_limit' => ['sometimes', 'nullable', 'integer', 'min:1'], 'terms' => ['sometimes', 'nullable', 'string'],
         ]);
@@ -42,8 +43,8 @@ final class PromotionController
         $data = $request->validate([
             'code' => ['nullable', 'string', 'max:50', 'unique:promotions,code'], 'name' => ['required', 'string', 'max:180'],
             'discount_type' => ['required', 'in:percent,fixed'], 'applies_to' => ['required', 'in:order,product,category'],
-            'discount_value' => ['required', 'numeric', 'gt:0'], 'minimum_purchase' => ['nullable', 'numeric', 'min:0'],
-            'maximum_discount' => ['nullable', 'numeric', 'min:0'], 'membership_tier_id' => ['nullable', 'integer', 'exists:membership_tiers,id'],
+            'discount_value' => ['required', 'numeric', 'gt:0', 'max:999999999999', function ($attribute, $value, $fail) use ($request) { if ($request->input('discount_type') === 'percent' && (float) $value > 100) $fail('Diskon persen tidak boleh lebih dari 100.'); }], 'minimum_purchase' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'maximum_discount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'], 'membership_tier_id' => ['nullable', 'integer', 'exists:membership_tiers,id'],
             'starts_at' => ['nullable', 'date'], 'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'usage_limit' => ['nullable', 'integer', 'min:1'], 'stackable' => ['sometimes', 'boolean'], 'terms' => ['nullable', 'string'],
             'product_ids' => ['nullable', 'array'], 'product_ids.*' => ['integer', 'distinct', 'exists:products,id'],
@@ -68,5 +69,17 @@ final class PromotionController
             return $promotion;
         });
         return response()->json($promotion->fresh('membershipTier'), 201);
+    }
+
+    public function destroy(Request $request, Promotion $promotion): JsonResponse
+    {
+        abort_unless($request->user()->can('promotions.manage'), 403);
+        SafeDelete::guard('Promosi', [
+            'transaksi' => (int) $promotion->usage_count + ($promotion->code ? SafeDelete::count('sales', 'promotion_code', $promotion->code) : 0),
+            'voucher' => SafeDelete::count('vouchers', 'promotion_id', $promotion->id),
+        ]);
+        SafeDelete::audit($request, 'promotion.deleted', Promotion::class, $promotion->id, ['code' => $promotion->code, 'name' => $promotion->name]);
+        $promotion->delete();
+        return response()->json(['message' => 'Promosi dihapus.']);
     }
 }

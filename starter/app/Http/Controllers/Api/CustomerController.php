@@ -10,6 +10,7 @@ use App\Services\StoreSettingsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\JsonResponse;
+use App\Support\SafeDelete;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -18,12 +19,18 @@ final class CustomerController
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('customers.manage') || $request->user()->can('pos.store') || $request->user()->can('pos.event'), 403);
+        // Cashiers/sales who only look customers up at the till see names and member numbers, not contact details.
+        $manage = $request->user()->can('customers.manage');
         $customers = Customer::query()->with('membershipTier:id,name,code,discount_percent')
-            ->when($request->filled('search'), fn ($query) => \App\Support\WordSearch::apply($query, $request->string('search')->toString(), fn ($q, $like) => $q
-                ->where('name', 'like', $like)->orWhere('phone', 'like', $like)->orWhere('member_number', 'like', $like)
-                ->orWhere('customer_code', 'like', $like)->orWhere('email', 'like', $like)))
+            ->when($request->filled('search'), fn ($query) => \App\Support\WordSearch::apply($query, $request->string('search')->toString(), function ($q, $like) use ($manage) {
+                $q->where('name', 'like', $like)->orWhere('member_number', 'like', $like)->orWhere('customer_code', 'like', $like);
+                if ($manage) $q->orWhere('phone', 'like', $like)->orWhere('email', 'like', $like);
+            }))
             ->when($request->filled('member'), fn ($query) => $query->where('is_member', $request->boolean('member')))
             ->latest('id')->paginate(min(max($request->integer('per_page', 15), 1), 500));
+        if (! $manage) {
+            $customers->getCollection()->transform(fn ($customer) => $customer->makeHidden(['phone', 'email', 'address', 'birth_date', 'notes']));
+        }
         return response()->json($customers);
     }
 
@@ -129,5 +136,18 @@ final class CustomerController
             'membership_tier_id' => $tier->id, 'joined_at' => now()->toDateString(),
         ]);
         return $customer->fresh();
+    }
+
+    public function destroy(Request $request, Customer $customer): JsonResponse
+    {
+        abort_unless($request->user()->can('customers.manage'), 403);
+        SafeDelete::guard('Pelanggan', [
+            'penjualan' => SafeDelete::count('sales', 'customer_id', $customer->id),
+            'riwayat poin' => SafeDelete::count('customer_points_ledger', 'customer_id', $customer->id),
+            'voucher' => SafeDelete::count('vouchers', 'customer_id', $customer->id),
+        ]);
+        SafeDelete::audit($request, 'customer.deleted', Customer::class, $customer->id, ['customer_code' => $customer->customer_code, 'name' => $customer->name]);
+        $customer->delete();
+        return response()->json(['message' => 'Pelanggan dihapus.']);
     }
 }

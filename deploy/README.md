@@ -55,3 +55,20 @@ Tombol *Recent Deliveries* di GitHub menampilkan respons server. `pong` berarti 
 ```bash
 cd /home/USER/.../pos-dmasiv && set -a && . deploy/deploy.env && set +a && bash deploy/deploy.sh
 ```
+
+## Pengaturan keamanan di server (sekali saja)
+Isi `.env` di server:
+
+| Variabel | Isi yang disarankan | Fungsi |
+|---|---|---|
+| `APP_ENV` / `APP_DEBUG` | `production` / `false` | Error tidak menampilkan detail internal |
+| `APP_URL` | `https://pos.masivers.id` | Dipakai CORS (hanya alamat ini yang boleh memanggil API) |
+| `SANCTUM_EXPIRATION_MINUTES` | `720` (bawaan) | Login berlaku 12 jam, lalu harus masuk lagi |
+| `TRUSTED_PROXIES` | `*` bila Plesk/nginx berada di depan PHP | Agar IP asli pengunjung terbaca. Tanpa ini, semua pengguna bisa dianggap satu IP sehingga 5 salah login dari satu orang mengunci semua kasir selama 1 menit |
+
+Lalu pastikan:
+1. **Document root domain adalah folder `public`** (bukan folder proyek). Cek di browser: `https://pos.masivers.id/.env`, `/composer.json`, dan `/storage/logs/laravel.log` harus menampilkan halaman aplikasi, bukan isi file.
+2. **HTTPS aktif** (kamera pemindai butuh HTTPS). Header HSTS dikirim otomatis saat HTTPS terdeteksi.
+3. **`expose_php` dimatikan** di pengaturan PHP Plesk agar versi PHP tidak terlihat (aplikasi sudah menghapus header `X-Powered-By`).
+4. Ganti password akun awal lewat menu pengguna: **Ubah password saya** (minimal 10 karakter).
+5. Opsional, bersihkan token kedaluwarsa tiap hari lewat cron: `php artisan sanctum:prune-expired --hours=24`.

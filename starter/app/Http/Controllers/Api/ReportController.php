@@ -24,7 +24,7 @@ final class ReportController
     private const NET_LINE = 'sale_items.line_total * (sale_items.quantity - sale_items.refunded_quantity) / sale_items.quantity';
     private const NET_DISCOUNT = 'sale_items.discount_amount * (sale_items.quantity - sale_items.refunded_quantity) / sale_items.quantity';
 
-    private const GROUPS = ['product', 'event', 'sales_person', 'day', 'category'];
+    private const GROUPS = ['product', 'product_group', 'event', 'sales_person', 'day', 'category'];
 
     public function profit(Request $request): JsonResponse|StreamedResponse
     {
@@ -126,6 +126,10 @@ final class ReportController
                 ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
                 ->selectRaw("products.category_id as id, COALESCE(MAX(categories.name), 'Tanpa kategori') as label, NULL as code, $metrics")
                 ->groupBy('products.category_id')->orderByDesc('revenue'),
+            'product_group' => $query->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
+                ->leftJoin('products as parents', 'parents.id', '=', 'products.parent_id')
+                ->selectRaw("COALESCE(products.parent_id, sale_items.product_id) as id, COALESCE(MAX(parents.name), MAX(sale_items.product_name_snapshot)) as label, COALESCE(MAX(parents.sku), MAX(sale_items.sku_snapshot)) as code, $metrics")
+                ->groupBy(DB::raw('COALESCE(products.parent_id, sale_items.product_id)'))->orderByDesc('revenue'),
             default => $query->selectRaw("sale_items.product_id as id, MAX(sale_items.product_name_snapshot) as label, MAX(sale_items.sku_snapshot) as code, $metrics")
                 ->groupBy('sale_items.product_id')->orderByDesc('revenue'),
         };
@@ -147,7 +151,7 @@ final class ReportController
 
     private function csv(array $rows, string $groupBy, Carbon $from, Carbon $to): StreamedResponse
     {
-        $labels = ['product' => 'Produk', 'event' => 'Event', 'sales_person' => 'Sales/Kasir', 'day' => 'Tanggal', 'category' => 'Kategori'];
+        $labels = ['product' => 'Produk', 'product_group' => 'Produk (gabung varian)', 'event' => 'Event', 'sales_person' => 'Sales/Kasir', 'day' => 'Tanggal', 'category' => 'Kategori'];
         $filename = sprintf('laporan-laba-%s-%s-%s.csv', $groupBy, $from->toDateString(), $to->toDateString());
 
         return response()->streamDownload(function () use ($rows, $groupBy, $labels): void {

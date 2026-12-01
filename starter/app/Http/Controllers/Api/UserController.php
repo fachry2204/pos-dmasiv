@@ -15,7 +15,7 @@ final class UserController
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('users.manage'), 403);
-        return response()->json(User::query()->with('roles:id,name')->orderBy('name')->get(['id', 'name', 'email', 'is_active']));
+        return response()->json(User::query()->with('roles:id,name')->orderBy('name')->get(['id', 'name', 'username', 'email', 'is_active']));
     }
 
     public function roles(Request $request): JsonResponse
@@ -69,7 +69,8 @@ final class UserController
             if (! empty($data['password'])) $fields['password'] = $data['password'];
             $user->update($fields);
             if (isset($data['role'])) $user->syncRoles([$newRole]);
-            if (isset($data['is_active']) && ! $data['is_active']) $user->tokens()->delete();
+            // Deactivated users and users whose password was reset are signed out everywhere.
+            if ((isset($data['is_active']) && ! $data['is_active']) || ! empty($data['password'])) $user->tokens()->delete();
             $this->audit($request, 'user.updated', $user, [
                 'changed' => array_keys(array_diff_key($data, ['password' => true])), 'password_changed' => ! empty($data['password']),
                 'role' => $newRole, 'is_active' => $user->is_active,

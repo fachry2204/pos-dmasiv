@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Category;
 use Illuminate\Http\JsonResponse;
+use App\Support\SafeDelete;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -12,7 +13,7 @@ final class CategoryController
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('products.view'), 403);
-        return response()->json(Category::query()->withCount('products')->orderBy('name')->get());
+        return response()->json(Category::query()->withCount(['products' => fn ($query) => $query->sellable()])->orderBy('name')->get());
     }
 
     public function store(Request $request): JsonResponse
@@ -31,5 +32,14 @@ final class CategoryController
         ]);
         $category->update($data);
         return response()->json($category->refresh());
+    }
+
+    public function destroy(Request $request, Category $category): JsonResponse
+    {
+        abort_unless($request->user()->can('products.manage'), 403);
+        SafeDelete::guard('Kategori', ['produk' => SafeDelete::count('products', 'category_id', $category->id)]);
+        SafeDelete::audit($request, 'category.deleted', Category::class, $category->id, ['name' => $category->name]);
+        $category->delete();
+        return response()->json(['message' => 'Kategori dihapus.']);
     }
 }

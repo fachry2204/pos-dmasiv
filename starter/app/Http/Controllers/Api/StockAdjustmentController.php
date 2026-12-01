@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Product;
 use App\Models\StockMovement;
 use App\Services\StockAdjustmentService;
 use Illuminate\Http\JsonResponse;
@@ -13,9 +14,9 @@ final class StockAdjustmentController
     {
         abort_unless($request->user()->can('inventory.manage'), 403);
         $data = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'product_id' => ['required', 'integer', Product::sellableExists()],
             'location_id' => ['required', 'integer', 'exists:locations,id'],
-            'direction' => ['required', 'in:in,out'], 'quantity' => ['required', 'integer', 'min:1'],
+            'direction' => ['required', 'in:in,out'], 'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'movement_type' => ['required', 'in:opening_balance,purchase_in,adjustment_in,adjustment_out,damaged_out,loss_out'],
             'notes' => ['required', 'string', 'max:1000'],
         ]);
