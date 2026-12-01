@@ -92,3 +92,9 @@ html, body { overflow-x: clip; }
   .pos-layout { grid-template-columns: minmax(0, 1fr); }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Destructive actions */
+.danger-action { color: #b3122e !important; }
+.danger-action:hover { background: #fbeef1 !important; }
+.danger-btn { color: #b3122e !important; border-color: #f1c7ce !important; }
+.danger-btn:hover { background: #fbeef1 !important; }

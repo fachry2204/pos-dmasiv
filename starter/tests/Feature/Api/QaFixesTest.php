@@ -58,6 +58,8 @@ final class QaFixesTest extends TestCase
         $this->assertSame('Harga jual wajib diisi.', $response->json('errors.selling_price.0'));
         $this->postJson('/api/customers', ['name' => 'x', 'email' => 'bukan-email'])->assertJsonPath('errors.email.0', 'Email harus berupa alamat email yang valid.');
         $this->postJson('/api/products', ['sku' => 'QA-001', 'name' => 'x', 'unit' => 'pcs', 'cost_price' => 1, 'selling_price' => 2])->assertJsonPath('errors.sku.0', 'SKU sudah dipakai. Gunakan yang lain.');
+        $promo = Promotion::query()->create(['code' => 'MSG-1', 'name' => 'Pesan', 'discount_type' => 'fixed', 'applies_to' => 'order', 'discount_value' => 1000, 'is_active' => true]);
+        $this->postJson('/api/vouchers', ['promotion_id' => $promo->id, 'expires_at' => now()->subHour()->toDateTimeString()])->assertJsonPath('errors.expires_at.0', 'Masa berlaku harus di masa depan (setelah waktu sekarang).');
         $this->assertStringNotContainsString('validation.', json_encode($this->postJson('/api/events', ['event_code' => 'a b', 'starts_at' => 'x'])->json()));
     }
 

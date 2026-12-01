@@ -1,11 +1,14 @@
 <script setup>
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import Login from './pages/Login.vue';
 import { clearSession, currentUser, hydrateSession, isAuthenticated, logout, permissions, roles } from './lib/auth';
-import api from './lib/api';
+import { can } from './lib/access';
+import Forbidden from './pages/Forbidden.vue';
+import api, { errorMessage } from './lib/api';
 
 const planeSrc = '/brand/plane.webp';
+const forbidden = computed(() => !!route.meta.permissions && !can(route.meta.permissions));
 const route = useRoute();
 const router = useRouter();
 const ready = ref(false);
@@ -30,6 +33,14 @@ onMounted(async () => {
 function handleUnauthorized() { clearSession(); }
 onUnmounted(() => { window.removeEventListener('pos:unauthorized', handleUnauthorized); clearInterval(notifTimer); });
 
+const pwModal = ref(false); const pwSaving = ref(false); const pwError = ref(''); const pwDone = ref('');
+const pwForm = ref({ current_password: '', password: '', password_confirmation: '' });
+function openPassword() { userOpen.value = false; pwForm.value = { current_password: '', password: '', password_confirmation: '' }; pwError.value = ''; pwDone.value = ''; pwModal.value = true; }
+async function savePassword() {
+  pwSaving.value = true; pwError.value = ''; pwDone.value = '';
+  try { const { data } = await api.post('/me/password', pwForm.value); pwDone.value = data.message; pwForm.value = { current_password: '', password: '', password_confirmation: '' }; }
+  catch (e) { pwError.value = errorMessage(e); } finally { pwSaving.value = false; }
+}
 const userOpen = ref(false); const signingOut = ref(false);
 watch(() => route.path, () => { userOpen.value = false; });
 async function signOut() {
@@ -39,7 +50,7 @@ async function signOut() {
 }
 
 function navigationGroups() {
-  return [
+  const groups = [
     { label: 'Ringkasan', items: [{ title: 'Dashboard', path: '/dashboard', icon: '▦' }, { title: 'Statistik', path: '/statistics', icon: '◈' }] },
     { label: 'Point of Sale', items: [
       { title: 'Kasir Toko', path: '/pos/store', icon: '▣' },
@@ -60,9 +71,14 @@ function navigationGroups() {
     ] },
     { label: 'Customer & Member', items: [{ title: 'Pelanggan', path: '/customers', icon: '♙' }] },
     { label: 'Marketing', items: [{ title: 'Promosi & Voucher', path: '/promotions', icon: '◇' }] },
-    ...(permissions.value.includes('settings.manage') ? [{ label: 'Administrasi', items: [{ title: 'Pengaturan', path: '/settings', icon: '⚙' }] }] : []),
+    { label: 'Administrasi', items: [{ title: 'Pengaturan', path: '/settings', icon: '⚙' }] },
     { label: 'Finance & Reports', items: [{ title: 'Hutang Supplier', path: '/payables', icon: '◔' }, { title: 'Biaya Operasional', path: '/expenses', icon: '▭' }, { title: 'Laporan Laba', path: '/reports', icon: '▨' }] },
   ];
+  // Each user only sees the pages their role may open (same rules as the router meta).
+  const needs = Object.fromEntries(router.getRoutes().map((r) => [r.path, r.meta?.permissions]));
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => can(needs[item.path] || [])) }))
+    .filter((group) => group.items.length);
 }
 </script>
 
@@ -91,10 +107,15 @@ function navigationGroups() {
           <div v-if="userOpen" class="user-scrim" @click="userOpen = false"></div>
           <div v-if="userOpen" class="user-panel"><div class="user-panel-head"><span class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</span><div><b>{{ currentUser?.name || 'Administrator' }}</b><small><template v-if="currentUser?.username">@{{ currentUser.username }} · </template>{{ roles[0] || 'Pengguna' }}</small></div></div>
             <RouterLink v-if="permissions.includes('settings.manage')" to="/settings" class="user-item" @click="userOpen = false">⚙ Pengaturan</RouterLink>
+            <button type="button" class="user-item" @click="openPassword">⚿ Ubah password saya</button>
             <button type="button" class="user-item user-logout" :disabled="signingOut" @click="signOut">↪ {{ signingOut ? 'Keluar…' : 'Keluar' }}</button></div></div></div>
       </header>
       <div class="deco" aria-hidden="true"><img :src="planeSrc" alt="" class="deco-plane"><svg class="deco-swirl" viewBox="0 0 900 700" preserveAspectRatio="none" aria-hidden="true"><path d="M40 600 C 160 540, 220 640, 300 590 S 420 470, 480 520 S 560 640, 640 560 S 780 380, 720 280 S 560 220, 600 330 S 720 430, 860 320" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M120 120 C 220 60, 300 160, 260 220 S 140 240, 170 160 S 300 20, 420 80" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg></div>
-      <main class="page-content"><RouterView /></main>
+      <main class="page-content"><Forbidden v-if="forbidden" /><RouterView v-else /></main>
+      <div v-if="pwModal" class="modal-backdrop" @click.self="pwModal = false"><section class="modal-card modal-small"><div class="modal-head"><div><span class="eyebrow">KEAMANAN AKUN</span><h2>Ubah Password</h2><small class="sub-cell">Setelah diganti, perangkat lain yang sedang masuk dikeluarkan.</small></div><button class="icon-action" @click="pwModal = false">×</button></div>
+        <div v-if="pwError" class="alert alert-error">{{ pwError }}</div><div v-if="pwDone" class="alert alert-success">{{ pwDone }}</div>
+        <form class="form-grid" @submit.prevent="savePassword"><label class="field-span-2">Password saat ini<input v-model="pwForm.current_password" type="password" required autocomplete="current-password"></label><label class="field-span-2">Password baru (minimal 10 karakter)<input v-model="pwForm.password" type="password" required minlength="10" autocomplete="new-password"></label><label class="field-span-2">Ulangi password baru<input v-model="pwForm.password_confirmation" type="password" required minlength="10" autocomplete="new-password"></label><div class="modal-actions field-span-2"><button type="button" class="btn btn-secondary" @click="pwModal = false">Tutup</button><button class="btn btn-primary" :disabled="pwSaving">{{ pwSaving ? 'Menyimpan…' : 'Simpan Password' }}</button></div></form>
+      </section></div>
       <footer class="app-footer"><span>© {{ new Date().getFullYear() }} D'MASIV</span><span>Sistem Informasi Stok Opname Merchandise</span></footer>
     </div>
   </div>

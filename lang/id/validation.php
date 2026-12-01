@@ -156,7 +156,13 @@ return [
     'ulid' => ':attribute harus berupa ULID yang valid.',
     'uuid' => ':attribute harus berupa UUID yang valid.',
 
-    'custom' => [],
+    'custom' => [
+        'expires_at' => ['after' => 'Masa berlaku harus di masa depan (setelah waktu sekarang).'],
+        'purchase_date' => ['before_or_equal' => 'Tanggal pembelian tidak boleh di masa depan.'],
+        'expense_date' => ['before_or_equal' => 'Tanggal biaya tidak boleh di masa depan.'],
+        'paid_at' => ['before_or_equal' => 'Waktu pembayaran tidak boleh di masa depan.'],
+        'ends_at' => ['after' => 'Waktu selesai harus setelah waktu mulai.'],
+    ],
 
     'attributes' => [
         'username' => 'Username', 'email' => 'Email', 'password' => 'Password', 'current_password' => 'Password saat ini',

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import api, { errorMessage, unwrapPage } from '../lib/api';
+import api, { deleteWithConfirm, errorMessage, unwrapPage } from '../lib/api';
 import { smartFilter } from '../lib/smartSearch';
 
 const suppliers = ref([]); const search = ref(''); const loading = ref(false); const saving = ref(false); const error = ref(''); const notice = ref('');
@@ -24,6 +24,7 @@ async function save() {
 }
 async function toggle(row) { try { await api.patch(`/suppliers/${row.id}`, { is_active: !row.is_active }); await load(); } catch (e) { error.value = errorMessage(e); } }
 const shownSuppliers = computed(() => smartFilter(suppliers.value, search.value, (s) => [s.name, s.code, s.contact_person, s.phone, s.email]));
+async function removeSupplier(row) { const r = await deleteWithConfirm(`Hapus supplier "${row.name}"? Tindakan ini tidak dapat dibatalkan.`, `/suppliers/${row.id}`); if (r.cancelled) return; if (r.ok) { notice.value = r.message; error.value = ''; await load(); } else { error.value = r.message; notice.value = ""; } }
 onMounted(load);
 </script>
 
@@ -34,7 +35,7 @@ onMounted(load);
     <div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Kontak</th><th>Telepon / Email</th><th class="align-right">Pembelian diterima</th><th>Status</th><th></th></tr></thead><tbody>
       <tr v-if="loading"><td colspan="6" class="table-empty">Memuat supplier…</td></tr>
       <tr v-else-if="!suppliers.length"><td colspan="6" class="table-empty">Belum ada supplier. Tambahkan supplier pertama.</td></tr>
-      <tr v-for="row in shownSuppliers" v-else :key="row.id"><td><b>{{ row.name }}</b><small class="sub-cell">{{ row.code }}</small></td><td>{{ row.contact_person || '—' }}</td><td>{{ row.phone || '—' }}<small class="sub-cell">{{ row.email || '' }}</small></td><td class="align-right">{{ row.purchases_count || 0 }}</td><td><span class="soft-pill" :class="row.is_active ? 'pill-green' : 'pill-gray'">{{ row.is_active ? 'Aktif' : 'Nonaktif' }}</span></td><td><div class="row-actions"><button class="icon-action" title="Edit supplier" @click="openEdit(row)">✎</button><button class="icon-action" :title="row.is_active ? 'Nonaktifkan' : 'Aktifkan'" @click="toggle(row)">⋯</button></div></td></tr>
+      <tr v-for="row in shownSuppliers" v-else :key="row.id"><td><b>{{ row.name }}</b><small class="sub-cell">{{ row.code }}</small></td><td>{{ row.contact_person || '—' }}</td><td>{{ row.phone || '—' }}<small class="sub-cell">{{ row.email || '' }}</small></td><td class="align-right">{{ row.purchases_count || 0 }}</td><td><span class="soft-pill" :class="row.is_active ? 'pill-green' : 'pill-gray'">{{ row.is_active ? 'Aktif' : 'Nonaktif' }}</span></td><td><div class="row-actions"><button class="icon-action" title="Edit supplier" @click="openEdit(row)">✎</button><button class="icon-action" :title="row.is_active ? 'Nonaktifkan' : 'Aktifkan'" @click="toggle(row)">⋯</button><button class="icon-action danger-action" title="Hapus supplier" @click="removeSupplier(row)">✕</button></div></td></tr>
     </tbody></table></div>
   </section>
   <div v-if="modal" class="modal-backdrop" @click.self="modal = false"><section class="modal-card"><div class="modal-head"><div><span class="eyebrow">DATA SUPPLIER</span><h2>{{ editId ? 'Edit Supplier' : 'Tambah Supplier' }}</h2></div><button class="icon-action" @click="modal = false">×</button></div>
