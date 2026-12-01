@@ -95,16 +95,16 @@ function navigationGroups() {
 <style scoped>
 .notif-wrap { position: relative; }
 .notification { position: relative; }
-.notif-badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d54e60; color: #fff; font-size: 9px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.notif-badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #d54e60; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
 .notif-panel { position: absolute; right: 0; top: calc(100% + 10px); width: 340px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid #F6E7E9; border-radius: 12px; box-shadow: 0 18px 50px #11142d26; padding: 14px; z-index: 60; text-align: left; }
 .notif-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-.notif-head b { font-size: 12px; color: #562128; }
-.notif-head small, .notif-empty { color: #CF7F8A; font-size: 10px; }
+.notif-head b { font-size: 14.5px; color: #562128; }
+.notif-head small, .notif-empty { color: #CF7F8A; font-size: 12px; }
 .notif-group { border-top: 1px solid #F8EEEF; padding: 10px 0; display: grid; gap: 6px; }
-.notif-group > b { font-size: 10px; color: #4c5672; }
-.notif-group > a { font-size: 9px; color: #D44B5D; font-weight: 700; }
-.notif-row { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; color: #4c5672; }
-.notif-row small { display: block; color: #a0a6b6; font-size: 8px; }
+.notif-group > b { font-size: 12px; color: #4c5672; }
+.notif-group > a { font-size: 11px; color: #D44B5D; font-weight: 700; }
+.notif-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #4c5672; }
+.notif-row small { display: block; color: #a0a6b6; font-size: 10px; }
 </style>
 
 <style scoped>
