@@ -30,14 +30,17 @@ onMounted(async () => {
 function handleUnauthorized() { clearSession(); }
 onUnmounted(() => { window.removeEventListener('pos:unauthorized', handleUnauthorized); clearInterval(notifTimer); });
 
+const userOpen = ref(false); const signingOut = ref(false);
+watch(() => route.path, () => { userOpen.value = false; });
 async function signOut() {
-  await logout();
+  signingOut.value = true;
+  try { await logout(); } catch { clearSession(); } finally { signingOut.value = false; userOpen.value = false; }
   router.push('/dashboard');
 }
 
 function navigationGroups() {
   return [
-    { label: 'Ringkasan', items: [{ title: 'Dashboard', path: '/dashboard', icon: '▦' }] },
+    { label: 'Ringkasan', items: [{ title: 'Dashboard', path: '/dashboard', icon: '▦' }, { title: 'Statistik', path: '/statistics', icon: '◈' }] },
     { label: 'Point of Sale', items: [
       { title: 'Kasir Toko', path: '/pos/store', icon: '▣' },
       { title: 'Kasir Event', path: '/pos/event', icon: '⌂' },
@@ -84,7 +87,11 @@ function navigationGroups() {
     <div class="workspace">
       <header class="topbar">
         <div class="topbar-left"><button class="icon-button mobile-menu" @click="mobileNav = true">☰</button><div class="breadcrumb"><span>D'MASIV</span><b>/</b><strong>{{ route.meta.section || 'Operasional' }}</strong></div></div>
-        <div class="topbar-actions"><div class="top-date">◷ <span>{{ new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(new Date()) }}</span></div><div class="notif-wrap"><button class="icon-button notification" title="Notifikasi" @click="notifOpen = !notifOpen">♧<i v-if="notif.total" class="notif-badge">{{ notif.total > 99 ? '99+' : notif.total }}</i></button><div v-if="notifOpen" class="notif-panel"><div class="notif-head"><b>Perlu perhatian</b><small>{{ notif.total }} hal</small></div><p v-if="!notif.total" class="notif-empty">Tidak ada yang perlu ditindaklanjuti.</p><template v-if="notif.sections.low_stock?.count"><div class="notif-group"><b>Stok menipis ({{ notif.sections.low_stock.count }})</b><RouterLink to="/inventory" @click="notifOpen = false">Lihat stok gudang →</RouterLink><div v-for="row in notif.sections.low_stock.items" :key="row.sku + row.location_name" class="notif-row"><span>{{ row.product_name }} <small>{{ row.location_name }}</small></span><b class="text-red">{{ row.quantity - row.reserved_quantity }} / min {{ row.low_stock_threshold }}</b></div></div></template><template v-if="notif.sections.overdue_payables?.count"><div class="notif-group"><b>Hutang jatuh tempo ({{ notif.sections.overdue_payables.count }})</b><RouterLink to="/payables" @click="notifOpen = false">Buka hutang supplier →</RouterLink><div v-for="row in notif.sections.overdue_payables.items" :key="row.id" class="notif-row"><span>{{ row.supplier_name }} <small>{{ row.purchase_number }}</small></span><b class="text-red">{{ Math.round(row.outstanding).toLocaleString('id-ID') }}</b></div></div></template><template v-if="notif.sections.open_stock_counts?.count"><div class="notif-group"><b>Stok opname belum selesai ({{ notif.sections.open_stock_counts.count }})</b><RouterLink to="/stock-counts" @click="notifOpen = false">Lanjutkan opname →</RouterLink></div></template></div></div><div class="user-menu"><div class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</div><div class="user-info"><b>{{ currentUser?.name || 'Administrator' }}</b><small>{{ roles[0] || 'Pengguna' }}</small></div><button class="logout-button" @click="signOut" title="Keluar">⌄</button></div></div>
+        <div class="topbar-actions"><div class="top-date">◷ <span>{{ new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(new Date()) }}</span></div><div class="notif-wrap"><button class="icon-button notification" title="Notifikasi" @click="notifOpen = !notifOpen">♧<i v-if="notif.total" class="notif-badge">{{ notif.total > 99 ? '99+' : notif.total }}</i></button><div v-if="notifOpen" class="notif-panel"><div class="notif-head"><b>Perlu perhatian</b><small>{{ notif.total }} hal</small></div><p v-if="!notif.total" class="notif-empty">Tidak ada yang perlu ditindaklanjuti.</p><template v-if="notif.sections.low_stock?.count"><div class="notif-group"><b>Stok menipis ({{ notif.sections.low_stock.count }})</b><RouterLink to="/inventory" @click="notifOpen = false">Lihat stok gudang →</RouterLink><div v-for="row in notif.sections.low_stock.items" :key="row.sku + row.location_name" class="notif-row"><span>{{ row.product_name }} <small>{{ row.location_name }}</small></span><b class="text-red">{{ row.quantity - row.reserved_quantity }} / min {{ row.low_stock_threshold }}</b></div></div></template><template v-if="notif.sections.overdue_payables?.count"><div class="notif-group"><b>Hutang jatuh tempo ({{ notif.sections.overdue_payables.count }})</b><RouterLink to="/payables" @click="notifOpen = false">Buka hutang supplier →</RouterLink><div v-for="row in notif.sections.overdue_payables.items" :key="row.id" class="notif-row"><span>{{ row.supplier_name }} <small>{{ row.purchase_number }}</small></span><b class="text-red">{{ Math.round(row.outstanding).toLocaleString('id-ID') }}</b></div></div></template><template v-if="notif.sections.open_stock_counts?.count"><div class="notif-group"><b>Stok opname belum selesai ({{ notif.sections.open_stock_counts.count }})</b><RouterLink to="/stock-counts" @click="notifOpen = false">Lanjutkan opname →</RouterLink></div></template></div></div><div class="user-wrap"><button type="button" class="user-menu user-trigger" :class="{ open: userOpen }" :aria-expanded="userOpen" @click="userOpen = !userOpen; notifOpen = false"><span class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</span><span class="user-info"><b>{{ currentUser?.name || 'Administrator' }}</b><small>{{ roles[0] || 'Pengguna' }}</small></span><span class="user-caret">⌄</span></button>
+          <div v-if="userOpen" class="user-scrim" @click="userOpen = false"></div>
+          <div v-if="userOpen" class="user-panel"><div class="user-panel-head"><span class="avatar">{{ (currentUser?.name || 'A').slice(0,1).toUpperCase() }}</span><div><b>{{ currentUser?.name || 'Administrator' }}</b><small><template v-if="currentUser?.username">@{{ currentUser.username }} · </template>{{ roles[0] || 'Pengguna' }}</small></div></div>
+            <RouterLink v-if="permissions.includes('settings.manage')" to="/settings" class="user-item" @click="userOpen = false">⚙ Pengaturan</RouterLink>
+            <button type="button" class="user-item user-logout" :disabled="signingOut" @click="signOut">↪ {{ signingOut ? 'Keluar…' : 'Keluar' }}</button></div></div></div>
       </header>
       <div class="deco" aria-hidden="true"><img :src="planeSrc" alt="" class="deco-plane"><svg class="deco-swirl" viewBox="0 0 900 700" preserveAspectRatio="none" aria-hidden="true"><path d="M40 600 C 160 540, 220 640, 300 590 S 420 470, 480 520 S 560 640, 640 560 S 780 380, 720 280 S 560 220, 600 330 S 720 430, 860 320" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M120 120 C 220 60, 300 160, 260 220 S 140 240, 170 160 S 300 20, 420 80" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/></svg></div>
       <main class="page-content"><RouterView /></main>
@@ -109,6 +116,19 @@ function navigationGroups() {
 </style>
 
 <style scoped>
+.user-wrap { position: relative; }
+.user-trigger { border: 0; border-left: 1px solid var(--line); background: transparent; cursor: pointer; text-align: left; font: inherit; padding-top: 6px; padding-bottom: 6px; border-radius: 0; }
+.user-trigger:hover .user-caret, .user-trigger.open .user-caret { background: #fbeef1; color: #9b1230; }
+.user-caret { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: #8a7d80; transition: transform .15s; }
+.user-trigger.open .user-caret { transform: rotate(180deg); }
+.user-scrim { position: fixed; inset: 0; z-index: 55; }
+.user-panel { position: absolute; right: 0; top: calc(100% + 12px); width: 250px; background: #fff; border: 1px solid #efe6e7; border-radius: 14px; box-shadow: 0 22px 50px #2a060c26; padding: 8px; z-index: 60; }
+.user-panel-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 12px; border-bottom: 1px solid #f3eaeb; margin-bottom: 6px; }
+.user-panel-head b { display: block; font-size: 14px; color: #24181a; }
+.user-panel-head small { display: block; font-size: 12px; color: #8a7d80; margin-top: 2px; }
+.user-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 10px; border: 0; background: transparent; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 700; color: #4d2a30; cursor: pointer; text-align: left; }
+.user-item:hover { background: #fbeef1; }
+.user-logout { color: #b3122e; }
 .brand-plane { width: 22px; height: 22px; object-fit: contain; filter: brightness(0) invert(1); }
 .deco { position: fixed; right: -160px; top: 80px; width: 760px; height: 620px; pointer-events: none; z-index: 0; color: #B3122E; }
 .deco-plane { position: absolute; right: 40px; top: 40px; width: 420px; opacity: .07; transform: rotate(-14deg); filter: saturate(1.2); }
