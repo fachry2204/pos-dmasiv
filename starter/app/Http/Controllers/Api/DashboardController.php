@@ -40,7 +40,7 @@ final class DashboardController
             'range' => $range, 'period' => ['from' => $from->toISOString(), 'to' => $to->toISOString()],
             'stats' => [
                 'revenue' => (float) ($sales->revenue ?? 0), 'transactions' => (int) ($sales->transactions ?? 0),
-                'active_products' => Product::query()->where('is_active', true)->count(),
+                'active_products' => Product::query()->sellable()->where('is_active', true)->count(),
                 'active_events' => Event::query()->where('status', 'active')->count(),
                 'customers' => Customer::query()->where('is_active', true)->count(),
                 'members' => Customer::query()->where('is_active', true)->where('is_member', true)->count(),

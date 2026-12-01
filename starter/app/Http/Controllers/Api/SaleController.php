@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\SaleCheckoutService;
@@ -54,7 +55,7 @@ final class SaleController
             'sales_person_id' => ['nullable', 'integer', 'exists:users,id'], 'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'promotion_code' => ['nullable', 'string', 'max:50'], 'voucher_code' => ['nullable', 'string', 'max:60'],
             'notes' => ['nullable', 'string'],
-            'items' => ['required', 'array', 'min:1'], 'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items' => ['required', 'array', 'min:1'], 'items.*.product_id' => ['required', 'integer', 'distinct', Product::sellableExists()],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
         ];
         if ($withPayments) {

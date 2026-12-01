@@ -190,6 +190,10 @@ return [
         'items.*.sale_item_id' => 'Barang penjualan', 'items.*.purchase_item_id' => 'Barang pembelian', 'items.*.notes' => 'Catatan',
         'payments.*.method' => 'Metode pembayaran', 'payments.*.amount' => 'Jumlah pembayaran', 'payments.*.reference_number' => 'No. referensi',
         'product_ids.*' => 'Produk', 'category_ids.*' => 'Kategori', 'category_ids' => 'Kategori', 'is_member' => 'Status member',
+        'options' => 'Atribut varian', 'options.*.name' => 'Nama atribut', 'options.*.values' => 'Pilihan atribut', 'options.*.values.*' => 'Pilihan atribut',
+        'variants' => 'Daftar varian', 'variants.*.values' => 'Pilihan varian', 'variants.*.values.*' => 'Pilihan varian', 'variants.*.sku' => 'SKU varian',
+        'variants.*.barcode' => 'Barcode varian', 'variants.*.cost_price' => 'Harga modal varian', 'variants.*.selling_price' => 'Harga jual varian',
+        'variants.*.event_price' => 'Harga event varian', 'has_variants' => 'Varian',
         'from' => 'Tanggal awal', 'to' => 'Tanggal akhir', 'group_by' => 'Pengelompokan',
     ],
 ];

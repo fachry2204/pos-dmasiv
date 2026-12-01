@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Services\PurchaseService;
@@ -43,7 +44,7 @@ final class PurchaseController
             'discount_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'], 'notes' => ['nullable', 'string'],
             'receive_now' => ['sometimes', 'boolean'], 'update_cost_price' => ['sometimes', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items.*.product_id' => ['required', 'integer', 'distinct', Product::sellableExists()],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'items.*.unit_cost' => ['required', 'numeric', 'min:0', 'max:999999999999'],
         ]);
