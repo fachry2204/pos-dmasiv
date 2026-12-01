@@ -65,3 +65,30 @@ th{padding:12px 14px}td{padding:13px 14px}
 .customer-stat small{font-size:12.5px;color:var(--dm-muted)}.customer-stat b{font-size:24px;color:var(--dm-ink)}
 .pos-cart .text-button{width:auto}
 @media print{.sidebar,.topbar,.app-footer,.deco,.no-print,.mobile-scrim{display:none!important}.app-shell,.workspace{display:block!important}.page-content{padding:0!important;max-width:none!important}body{background:#fff!important}}
+
+/* ===== Layout guards (no sideways scrolling, compact topbar on phones) ===== */
+html, body { overflow-x: clip; }
+.deco { max-width: 100vw; overflow: hidden; }
+.pos-layout > *, .dashboard-grid > *, .form-grid > *, .modal-card * { min-width: 0; }
+.modal-card input, .modal-card select, .modal-card textarea { width: 100%; box-sizing: border-box; }
+.modal-card .quick-range button, .modal-card input[type=checkbox], .modal-card input[type=radio] { width: auto; }
+.add-line { flex-wrap: wrap; align-items: stretch; }
+.add-line > .ss.ss { flex: 1 1 260px; }
+.add-line > input { flex: 0 0 96px; }
+@media (max-width: 720px) {
+  .top-date { display: none; }
+  .topbar-actions { gap: 8px; }
+  .user-trigger { padding-left: 10px; }
+  .breadcrumb { font-size: 12px; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .page-head h1 { font-size: 26px; }
+  .stat-card > strong { font-size: 21px; overflow-wrap: anywhere; }
+  .pos-cart, .pos-products { padding: 14px; }
+  .add-line { display: grid; grid-template-columns: 1fr 1fr; }
+  .add-line > input:only-of-type { grid-column: 1 / -1; }
+  .add-line > .ss.ss, .add-line > .btn { grid-column: 1 / -1; min-width: 0; }
+  .add-line > input { width: 100% !important; min-width: 0; }
+}
+@media (max-width: 850px) {
+  .pos-layout { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+}

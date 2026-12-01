@@ -23,8 +23,9 @@ async function submit() {
     <section class="login-panel">
       <div class="login-brand">
         <div class="brand-mark"><img :src="planeSrc" alt="" class="brand-plane"></div>
-        <div><strong>D'MASIV</strong><small>POINT OF SALE &amp; INVENTORY</small></div>
+        <div><strong>D'MASIV</strong><small>STOK OPNAME MERCHANDISE</small></div>
       </div>
+      <div class="login-body">
       <div class="login-heading">
         <span class="eyebrow">SELAMAT DATANG KEMBALI</span>
         <h1>System<br><em>Stok Opname</em></h1>
@@ -36,7 +37,8 @@ async function submit() {
         <p v-if="error" class="form-error">{{ error }}</p>
         <button class="login-btn" :disabled="loading">{{ loading ? 'Memproses…' : 'Masuk ke Dashboard' }} <span>→</span></button>
       </form>
-      <div class="login-foot"><span>◈</span> Sistem operasional terintegrasi untuk UMKM</div>
+      </div>
+      <div class="login-foot"><span>◈</span> Sistem Informasi Stok Opname Merchandise D'MASIV</div>
     </section>
 
     <aside class="login-visual">
@@ -57,32 +59,36 @@ async function submit() {
 
 <style scoped>
 .login-screen { display: grid; grid-template-columns: 44% 56%; min-height: 100vh; background: #fff; }
-.login-panel { position: relative; padding: 64px 120px; display: flex; flex-direction: column; justify-content: center; }
-.login-brand { position: absolute; top: 56px; left: 120px; display: flex; align-items: center; gap: 14px; }
+/* Brand on top, form centred, footer at the bottom — all in normal flow so nothing can overlap. */
+.login-panel { min-height: 100vh; padding: clamp(28px, 5vh, 56px) clamp(24px, 7vw, 120px); display: flex; flex-direction: column; gap: 32px; }
+.login-brand { position: static; display: flex; align-items: center; gap: 14px; flex: none; }
+.login-brand > div:last-child { min-width: 0; }
+.login-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 .brand-mark { width: 58px; height: 58px; border-radius: 17px; background: linear-gradient(135deg, #b3122e, #4a0712); display: grid; place-items: center; box-shadow: 0 10px 26px #4a071255; }
 .brand-plane { width: 36px; height: 36px; object-fit: contain; filter: brightness(0) invert(1); }
 .login-brand strong { display: block; font-size: 30px; font-weight: 800; color: #2b1217; line-height: 1.1; }
-.login-brand small { display: block; font-size: 11px; letter-spacing: 2.4px; color: #8a5a62; margin-top: 4px; }
+.login-brand small { display: block; font-size: 11px; letter-spacing: 2.4px; color: #8a5a62; margin-top: 4px; line-height: 1.4; }
+.login-heading { margin: 0; }
 .eyebrow { display: block; font-size: 14px; letter-spacing: 2.4px; color: #b3122e; font-weight: 800; margin-bottom: 18px; }
-.login-heading h1 { font-size: 64px; line-height: 1.06; letter-spacing: -2px; color: #2b1217; margin: 0 0 20px; font-weight: 800; }
+.login-heading h1 { font-size: clamp(40px, 4.4vw, 64px); line-height: 1.06; letter-spacing: -2px; color: #2b1217; margin: 0 0 20px; font-weight: 800; }
 .login-heading h1 em { color: #b3122e; font-style: normal; }
-.login-heading p { font-size: 20px; color: #8a5a62; line-height: 1.6; max-width: 560px; margin: 0; }
-.login-form { margin-top: 44px; display: grid; gap: 22px; max-width: 560px; }
+.login-heading p { font-size: clamp(16px, 1.3vw, 20px); color: #8a5a62; line-height: 1.6; max-width: 560px; margin: 0; }
+.login-form { margin-top: clamp(24px, 4vh, 44px); display: grid; gap: 22px; max-width: 560px; }
 .login-form label { display: grid; gap: 10px; font-size: 17px; font-weight: 800; color: #4d2a30; }
 .login-form input { height: 60px; border: 1.5px solid #e2c2c8; border-radius: 16px; padding: 0 20px; font-size: 18px; font-weight: 600; color: #2b1217; background: #fff; box-shadow: 0 6px 18px #6b0c1b0d; }
 .login-form input:focus { outline: none; border-color: #8a1126; box-shadow: 0 0 0 4px #8a112620; }
 .form-error { margin: 0; font-size: 16px; font-weight: 700; color: #b3122e; }
 .login-btn { height: 66px; border: 0; border-radius: 18px; background: linear-gradient(135deg, #8a1126, #4a0712); color: #fff; font-size: 20px; font-weight: 800; cursor: pointer; box-shadow: 0 18px 36px #4a071266; margin-top: 6px; }
 .login-btn:disabled { opacity: .6; cursor: wait; }
-.login-foot { position: absolute; bottom: 48px; left: 120px; font-size: 15px; color: #b07c85; }
+.login-foot { position: static; margin: 0; flex: none; font-size: 14px; color: #b07c85; }
 .login-visual { padding: 28px 28px 28px 0; background: none; }
-.login-card { position: relative; height: 100%; border-radius: 44px; overflow: hidden; color: #fff; padding: 96px; background: radial-gradient(ellipse 70% 60% at 78% 18%, #a0203d 0%, rgba(160,32,61,0) 70%), radial-gradient(ellipse 60% 70% at 20% 95%, #5c0d1c 0%, rgba(92,13,28,0) 70%), linear-gradient(160deg, #8a1126 0%, #5a0a18 45%, #2a060c 100%); }
+.login-card { position: relative; height: 100%; min-height: calc(100vh - 56px); border-radius: 44px; overflow: hidden; color: #fff; padding: clamp(40px, 6vw, 96px); background: radial-gradient(ellipse 70% 60% at 78% 18%, #a0203d 0%, rgba(160,32,61,0) 70%), radial-gradient(ellipse 60% 70% at 20% 95%, #5c0d1c 0%, rgba(92,13,28,0) 70%), linear-gradient(160deg, #8a1126 0%, #5a0a18 45%, #2a060c 100%); }
 .visual-grid { position: absolute; inset: 0; background-image: linear-gradient(#ffffff0c 1px, transparent 1px), linear-gradient(90deg, #ffffff0c 1px, transparent 1px); background-size: 56px 56px; }
 .deco-swirl { position: absolute; inset: 0; width: 100%; height: 100%; color: #ffb3c0; opacity: .5; }
 .login-plane-img { position: absolute; right: -40px; top: 200px; width: 620px; opacity: .16; transform: rotate(-14deg); filter: brightness(1.6) saturate(.8); }
 .visual-content { position: relative; max-width: 700px; }
 .visual-tag { display: inline-block; border: 1px solid #ffffff33; border-radius: 40px; padding: 12px 20px; font-size: 13px; letter-spacing: 2.4px; color: #f6c9d1; background: #ffffff0d; }
-.visual-content h2 { font-size: 60px; line-height: 1.08; letter-spacing: -1.4px; margin: 38px 0 22px; font-weight: 800; }
+.visual-content h2 { font-size: clamp(38px, 4vw, 60px); line-height: 1.08; letter-spacing: -1.4px; margin: 38px 0 22px; font-weight: 800; }
 .visual-content h2 span { color: #f7a3b2; }
 .visual-content p { font-size: 21px; color: #f0cdd3; line-height: 1.65; max-width: 620px; margin: 0; }
 .visual-stats { display: flex; gap: 44px; margin-top: 56px; }
@@ -93,7 +99,7 @@ async function submit() {
   .login-screen { grid-template-columns: 1fr; }
   .login-visual { display: none; }
   .login-panel { padding: 48px 28px; }
-  .login-brand, .login-foot { position: static; margin-bottom: 28px; }
+  .login-panel { min-height: 100vh; }
   .login-heading h1 { font-size: 44px; }
 }
 </style>

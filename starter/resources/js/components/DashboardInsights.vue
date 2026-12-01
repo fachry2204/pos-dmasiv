@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import api, { errorMessage, money } from '../lib/api';
 
+const props = defineProps({ heading: { type: Boolean, default: true } });
 const range = ref('month');
 const data = ref(null); const loading = ref(false); const error = ref('');
 const RANGES = [['today', 'Hari ini'], ['week', '7 hari'], ['month', 'Bulan ini']];
@@ -23,8 +24,8 @@ onMounted(load);
 
 <template>
   <section class="insights">
-    <div class="ins-head">
-      <div><span class="eyebrow">STATISTIK &amp; INSIGHT</span><h2>Analisis Penjualan</h2><p>Dibandingkan dengan periode sebelumnya yang sama panjangnya.</p></div>
+    <div class="ins-head" :class="{ 'ins-head-bare': !heading }">
+      <div v-if="heading"><span class="eyebrow">STATISTIK &amp; INSIGHT</span><h2>Analisis Penjualan</h2><p>Dibandingkan dengan periode sebelumnya yang sama panjangnya.</p></div><p v-else class="ins-period">Periode dibandingkan dengan periode sebelumnya yang sama panjangnya.</p>
       <div class="quick-range"><button v-for="[v, l] in RANGES" :key="v" :class="{ active: range === v }" @click="setRange(v)">{{ l }}</button></div>
     </div>
     <div v-if="error" class="alert alert-error">{{ error }}</div>
@@ -79,6 +80,8 @@ onMounted(load);
 </template>
 
 <style scoped>
+.ins-head-bare { align-items: center; }
+.ins-period { margin: 0; color: #8a7d80; font-size: 14px; }
 .insights { margin-top: 26px; }
 .ins-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .ins-head h2 { font-size: 24px; margin: 6px 0 4px; color: #24181a; letter-spacing: -.5px; }
@@ -96,7 +99,7 @@ onMounted(load);
 .ins-card.dark small, .ins-card.dark b, .ins-card.dark p { color: #fff; } .ins-card.dark small { opacity: .8; } .ins-card.dark p { opacity: .9; }
 .row3 { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
 .row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
-.box h3 { margin: 0 0 4px; font-size: 16px; color: #24181a; } .cap { margin: 0 0 14px; font-size: 12.5px; color: #8a7d80; } .mt { margin-top: 26px; } .mt-s { margin-top: 10px; }
+.box h3 { margin: 0 0 4px; font-size: 16px; color: #24181a; } .cap { margin: 0 0 14px; font-size: 12.5px; color: #8a7d80; } .mt, .box h3.mt { margin-top: 26px; } .mt-s { margin-top: 10px; }
 .muted { color: #a99ea1; font-size: 13px; }
 .mini { width: 100%; border-collapse: collapse; } .mini th { background: none; padding: 8px 6px; font-size: 11.5px; } .mini td { padding: 10px 6px; font-size: 13px; } .r { text-align: right; }
 .rank { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: #fbeef1; color: #9b1230; font-weight: 800; font-size: 12px; margin-right: 8px; }
@@ -113,4 +116,5 @@ onMounted(load);
 .ev-name { font-size: 12px; color: #4a3d40; font-weight: 700; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-sub { font-size: 11px; color: #a99ea1; }
 @media (max-width: 1100px) { .kpis, .cards { grid-template-columns: repeat(2, 1fr); } .row3, .row2 { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .kpis, .cards { gap: 10px; } .kpi, .box, .ins-card { padding: 14px; min-width: 0; } .kpi b { font-size: 19px; overflow-wrap: anywhere; } .ins-head .quick-range { width: 100%; } .ins-head .quick-range button { flex: 1; } }
 </style>

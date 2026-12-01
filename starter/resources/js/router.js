@@ -17,10 +17,12 @@ import Payables from './pages/Payables.vue';
 import Settings from './pages/Settings.vue';
 import StockCounts from './pages/StockCounts.vue';
 const Labels = () => import('./pages/Labels.vue');
+const Statistics = () => import('./pages/Statistics.vue');
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
   { path: '/dashboard', component: Dashboard, meta: { title: 'Dashboard', section: 'Ringkasan' } },
+  { path: '/statistics', component: Statistics, meta: { title: 'Statistik', section: 'Ringkasan' } },
   { path: '/pos/store', component: POS, props: { channel: 'store' }, meta: { title: 'Kasir Toko', section: 'Point of Sale' } },
   { path: '/pos/event', component: POS, props: { channel: 'event' }, meta: { title: 'Kasir Event', section: 'Point of Sale' } },
   { path: '/transactions', component: Transactions, meta: { title: 'Transaksi', section: 'Point of Sale' } },
