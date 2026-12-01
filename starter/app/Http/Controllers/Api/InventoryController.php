@@ -17,17 +17,15 @@ final class InventoryController
             'product.category:id,name', 'location:id,code,name,type',
         ])
             ->when($request->filled('location_id'), fn ($query) => $query->where('location_id', $request->integer('location_id')))
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->toString().'%';
-                $query->whereHas('product', fn ($product) => $product->where('name', 'like', $term)->orWhere('sku', 'like', $term)->orWhere('barcode', 'like', $term));
-            })
+            ->when($request->filled('search'), fn ($query) => $query->whereHas('product', fn ($product) => \App\Support\WordSearch::apply($product, $request->string('search')->toString(), fn ($q, $like) => $q
+                ->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('barcode', 'like', $like))))
             ->when($request->boolean('low_stock'), function ($query): void {
                 $query->join('products as p', 'p.id', '=', 'stock_balances.product_id')
                     ->whereRaw('(stock_balances.quantity - stock_balances.reserved_quantity) <= p.low_stock_threshold')
                     ->select('stock_balances.*');
             })
             ->orderBy('stock_balances.location_id')->orderBy('stock_balances.product_id')
-            ->paginate(min(max($request->integer('per_page', 30), 1), 100));
+            ->paginate(min(max($request->integer('per_page', 30), 1), 500));
         return response()->json($balances);
     }
 

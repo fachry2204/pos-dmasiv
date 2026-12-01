@@ -64,3 +64,4 @@ th{padding:12px 14px}td{padding:13px 14px}
 .pos-layout{grid-template-columns:minmax(0,1fr) 380px}
 .customer-stat small{font-size:12.5px;color:var(--dm-muted)}.customer-stat b{font-size:24px;color:var(--dm-ink)}
 .pos-cart .text-button{width:auto}
+@media print{.sidebar,.topbar,.app-footer,.deco,.no-print,.mobile-scrim{display:none!important}.app-shell,.workspace{display:block!important}.page-content{padding:0!important;max-width:none!important}body{background:#fff!important}}

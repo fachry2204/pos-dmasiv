@@ -48,6 +48,7 @@ function navigationGroups() {
       { title: 'Stok Gudang', path: '/inventory', icon: '▥' },
       { title: 'Barang Masuk', path: '/purchases', icon: '⇩' },
       { title: 'Supplier', path: '/suppliers', icon: '◫' },
+      { title: 'Cetak Label', path: '/labels', icon: '▮' },
       { title: 'Stok Opname', path: '/stock-counts', icon: '☷' },
       { title: 'Transfer Stok', path: '/transfers', icon: '⇄' },
     ] },

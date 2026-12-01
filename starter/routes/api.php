@@ -37,6 +37,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/dashboard', DashboardController::class);
     Route::get('/dashboard/insights', \App\Http\Controllers\Api\DashboardInsightController::class);
 
+    Route::post('/products/generate-barcodes', [ProductController::class, 'generateBarcodes']);
     Route::apiResource('products', ProductController::class)->only(['index', 'show', 'store', 'update']);
     Route::get('/categories', [CategoryController::class, 'index']);
     Route::post('/categories', [CategoryController::class, 'store']);

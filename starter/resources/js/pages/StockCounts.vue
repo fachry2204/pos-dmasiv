@@ -1,6 +1,9 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import api, { dateTime, errorMessage, unwrapPage } from '../lib/api';
+import SmartSearchInput from '../components/SmartSearchInput.vue';
+import { normalize } from '../lib/smartSearch';
+import { listenForHidScanner, scanFeedback } from '../lib/hidScanner';
 
 const counts = ref([]); const locations = ref([]); const active = ref(null); const loading = ref(false);
 const error = ref(''); const notice = ref(''); const saving = ref(false);
@@ -43,6 +46,25 @@ async function cancel() {
   try { await api.post(`/stock-counts/${active.value.id}/cancel`); notice.value = 'Stok opname dibatalkan.'; active.value = null; await load(); }
   catch (e) { error.value = errorMessage(e); }
 }
+const lastCounted = ref(null);
+const itemFields = (i) => [i.product?.name, i.product?.sku, i.product?.barcode];
+const itemCodes = (i) => [i.product?.barcode, i.product?.sku];
+function countOne(i) {
+  if (!active.value || active.value.status !== 'draft') return;
+  i.counted = (i.counted === '' || i.counted === null ? 0 : Number(i.counted)) + 1;
+  lastCounted.value = i.id;
+  notice.value = `${i.product?.name}: dihitung ${i.counted} (+1)`;
+  setTimeout(() => document.getElementById(`sc-row-${i.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 30);
+}
+function countByCode(code) {
+  if (!active.value || active.value.status !== 'draft') return;
+  const c = normalize(code).replace(/ /g, '');
+  const item = active.value.items.find((i) => itemCodes(i).some((v) => v && normalize(v).replace(/ /g, '') === c));
+  if (item) { scanFeedback(true); countOne(item); } else { scanFeedback(false); error.value = `Kode "${code}" tidak ada di daftar opname lokasi ini.`; }
+}
+let stopHid = null;
+onMounted(() => { stopHid = listenForHidScanner(countByCode); });
+onUnmounted(() => stopHid?.());
 const diff = (i) => (i.counted === '' || i.counted === null) ? null : Number(i.counted) - Number(i.system_quantity);
 onMounted(load);
 </script>
@@ -67,9 +89,14 @@ onMounted(load);
 
   <section v-else class="panel">
     <div class="panel-head panel-pad"><div><h2>{{ active.count_number }}</h2><p>{{ active.location?.name }} · isi jumlah hitung fisik. Kosongkan jika belum dihitung.</p></div><span class="soft-pill" :class="STATUS[active.status]?.[1]">{{ STATUS[active.status]?.[0] }}</span></div>
+    <div v-if="active.status === 'draft'" class="toolbar"><SmartSearchInput :items="active.items" :fields="itemFields" :exact="itemCodes" :label="(i) => i.product?.name" :meta="(i) => `${i.product?.sku || ''} · sistem ${i.system_quantity}`" :aside="(i) => (i.counted === '' || i.counted === null) ? 'belum' : `hitung ${i.counted}`" scan scan-title="Scan untuk menghitung (+1)" placeholder="Ketik atau scan barang: setiap scan menambah 1" @select="countOne" @not-found="(c) => error = `Kode &quot;${c}&quot; tidak ada di daftar opname.`" /></div>
     <div class="table-wrap"><table><thead><tr><th>Produk</th><th class="align-right">Stok sistem</th><th class="align-right">Hitung fisik</th><th class="align-right">Selisih</th><th>Catatan</th></tr></thead><tbody>
-      <tr v-for="i in active.items" :key="i.id"><td><b>{{ i.product?.name }}</b><small class="sub-cell">{{ i.product?.sku }}</small></td><td class="align-right">{{ i.system_quantity }} {{ i.product?.unit }}</td><td class="align-right"><input v-model="i.counted" class="table-input" type="number" min="0" :disabled="active.status !== 'draft'"></td><td class="align-right" :class="diff(i) ? (diff(i) < 0 ? 'text-red' : 'text-green') : 'text-muted'">{{ diff(i) === null ? '—' : (diff(i) > 0 ? '+' : '') + diff(i) }}</td><td><input v-model="i.note" class="table-note-input" placeholder="Wajib jika selisih" :disabled="active.status !== 'draft'"></td></tr>
+      <tr v-for="i in active.items" :id="`sc-row-${i.id}`" :key="i.id" :class="{ 'row-hit': lastCounted === i.id }"><td><b>{{ i.product?.name }}</b><small class="sub-cell">{{ i.product?.sku }}</small></td><td class="align-right">{{ i.system_quantity }} {{ i.product?.unit }}</td><td class="align-right"><input v-model="i.counted" class="table-input" type="number" min="0" :disabled="active.status !== 'draft'"></td><td class="align-right" :class="diff(i) ? (diff(i) < 0 ? 'text-red' : 'text-green') : 'text-muted'">{{ diff(i) === null ? '—' : (diff(i) > 0 ? '+' : '') + diff(i) }}</td><td><input v-model="i.note" class="table-note-input" placeholder="Wajib jika selisih" :disabled="active.status !== 'draft'"></td></tr>
     </tbody></table></div>
     <div class="closing-footer"><div><small>Produk dihitung</small><b>{{ active.items.filter(i => i.counted !== '' && i.counted !== null).length }} / {{ active.items.length }}</b></div><div class="closing-actions"><button class="btn btn-secondary" @click="active = null">Tutup</button><button v-if="active.status === 'draft'" class="btn btn-secondary danger-text" :disabled="saving" @click="cancel">Batalkan</button><button v-if="active.status === 'draft'" class="btn btn-secondary" :disabled="saving" @click="save">Simpan Hitungan</button><button v-if="active.status === 'draft'" class="btn btn-primary" :disabled="saving" @click="finalize">Finalisasi</button></div></div>
   </section>
 </template>
+
+<style scoped>
+.row-hit td { background: #fbeef1 !important; transition: background .3s; }
+</style>

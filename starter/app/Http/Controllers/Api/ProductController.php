@@ -6,6 +6,9 @@ use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use App\Support\InternalBarcode;
+use App\Support\WordSearch;
+use Illuminate\Support\Facades\DB;
 
 final class ProductController
 {
@@ -13,11 +16,10 @@ final class ProductController
     {
         abort_unless($request->user()->can('products.view'), 403);
         $products = Product::query()->with('category:id,name')
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->toString().'%';
-                $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('sku', 'like', $term)->orWhere('barcode', 'like', $term));
-            })
-            ->latest('id')->paginate(min(max($request->integer('per_page', 15), 1), 100));
+            ->when($request->filled('search'), fn ($query) => WordSearch::apply($query, $request->string('search')->toString(), fn ($q, $like) => $q
+                ->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('barcode', 'like', $like)
+                ->orWhereHas('category', fn ($c) => $c->where('name', 'like', $like))))
+            ->latest('id')->paginate(min(max($request->integer('per_page', 15), 1), 500));
         return response()->json($products);
     }
 
@@ -54,5 +56,29 @@ final class ProductController
         ]);
         $product->update($data);
         return response()->json($product->refresh());
+    }
+
+    /** Give products without a barcode an internal EAN-13 code (prefix 200). Existing barcodes are kept. */
+    public function generateBarcodes(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('products.manage'), 403);
+        $data = $request->validate(['product_ids' => ['required', 'array', 'min:1', 'max:500'], 'product_ids.*' => ['integer', 'distinct', 'exists:products,id']]);
+        $assigned = [];
+        DB::transaction(function () use ($data, &$assigned, $request): void {
+            $products = Product::query()->whereIn('id', $data['product_ids'])->whereNull('barcode')->lockForUpdate()->get();
+            foreach ($products as $product) {
+                $code = InternalBarcode::forProduct($product->id);
+                if (Product::query()->where('barcode', $code)->exists()) continue;
+                $product->update(['barcode' => $code]);
+                $assigned[] = ['id' => $product->id, 'barcode' => $code];
+            }
+            if ($assigned) {
+                DB::table('audit_logs')->insert([
+                    'user_id' => $request->user()->id, 'action' => 'products.barcodes_generated', 'subject_type' => Product::class, 'subject_id' => null,
+                    'after_data' => json_encode($assigned), 'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(), 'created_at' => now(),
+                ]);
+            }
+        });
+        return response()->json(['assigned' => $assigned]);
     }
 }
