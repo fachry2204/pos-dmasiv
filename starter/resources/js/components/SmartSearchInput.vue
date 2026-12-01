@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
-import { highlight, normalize, smartFilter } from '../lib/smartSearch';
+import { findByCode, highlight, smartFilter } from '../lib/smartSearch';
 import { scanFeedback } from '../lib/hidScanner';
 import BarcodeScanner from './BarcodeScanner.vue';
 
@@ -16,6 +16,8 @@ const props = defineProps({
   scanTitle: { type: String, default: 'Scan barcode / QR' },
   limit: { type: Number, default: 8 },
   clearOnSelect: { type: Boolean, default: true },
+  scanAction: { type: Function, default: null },  // item => { ok, text } | string; replaces 'select' for exact code hits
+  notFoundText: { type: Function, default: null }, // code => message shown in the scanner
 });
 const emit = defineEmits(['select', 'not-found']);
 const query = defineModel({ type: String, default: '' });
@@ -29,8 +31,12 @@ const results = computed(() => (query.value.trim() ? smartFilter(props.items, qu
 const parts = (text) => highlight(text, query.value);
 
 function findExact(code) {
-  const c = normalize(code).replace(/ /g, '');
-  return props.items.find((i) => (props.exact?.(i) || []).some((v) => v !== null && v !== undefined && normalize(v).replace(/ /g, '') === c));
+  return props.exact ? findByCode(props.items, code, props.exact) : null;
+}
+// Runs the page's action for a scanned item; the page may return { ok, text } to show in the scanner.
+function act(item) {
+  const r = props.scanAction ? props.scanAction(item) : (emit('select', item), null);
+  return r && typeof r === 'object' ? r : { ok: true, text: typeof r === 'string' ? r : '' };
 }
 function choose(item) {
   emit('select', item);
@@ -39,7 +45,11 @@ function choose(item) {
 }
 function onEnter() {
   const exact = props.exact && query.value.trim() ? findExact(query.value) : null;
-  if (exact) { scanFeedback(true); return choose(exact); }
+  if (exact) {
+    const r = act(exact); scanFeedback(r.ok);
+    if (props.clearOnSelect) query.value = '';
+    open.value = false; active.value = 0; return;
+  }
   const item = results.value[active.value];
   if (item) return choose(item);
   if (query.value.trim()) { scanFeedback(false); emit('not-found', query.value.trim()); }
@@ -47,8 +57,15 @@ function onEnter() {
 function move(step) { if (!results.value.length) return; open.value = true; active.value = (active.value + step + results.value.length) % results.value.length; }
 function onScan(code) {
   const item = findExact(code);
-  if (item) { scanResult.value = { ok: true, title: props.label(item), text: props.meta(item) || code }; emit('select', item); }
-  else { scanFeedback(false); scanResult.value = { ok: false, title: code, text: 'Kode ini belum terdaftar pada produk mana pun.' }; emit('not-found', code); }
+  if (item) {
+    const r = act(item);
+    if (!r.ok) scanFeedback(false);
+    scanResult.value = { ok: r.ok, title: props.label(item), text: r.text || props.meta(item) || code };
+  } else {
+    scanFeedback(false);
+    const msg = props.notFoundText ? props.notFoundText(code) : 'Kode ini belum terdaftar pada produk mana pun.';
+    scanResult.value = { ok: false, title: code, text: msg }; emit('not-found', code);
+  }
 }
 function onFocus() { open.value = true; }
 function onBlur() { setTimeout(() => { open.value = false; }, 150); }

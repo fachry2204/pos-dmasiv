@@ -94,6 +94,44 @@ export function smartFilter(items, query, fields, options = {}) {
   return options.limit ? result.slice(0, options.limit) : result;
 }
 
+const compact = (v) => normalize(v).replace(/ /g, '');
+
+/**
+ * Every code a scan may stand for. Handles QR codes holding a URL
+ * (".../p/KAOS-01", "?sku=KAOS-01"), JSON ({"barcode": "..."}) or plain text,
+ * and UPC-A / EAN-13 read with or without the leading zero.
+ */
+export function codeCandidates(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return [];
+  const out = new Set([text]);
+  try {
+    const json = JSON.parse(text);
+    if (json && typeof json === 'object') ['barcode', 'sku', 'code', 'id'].forEach((k) => json[k] && out.add(String(json[k])));
+  } catch { /* not JSON */ }
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const url = new URL(text);
+      ['barcode', 'sku', 'code', 'q'].forEach((k) => url.searchParams.get(k) && out.add(url.searchParams.get(k)));
+      const last = url.pathname.split('/').filter(Boolean).pop();
+      if (last) out.add(decodeURIComponent(last));
+    } catch { /* bad URL */ }
+  }
+  for (const c of [...out]) {
+    const digits = c.replace(/\s/g, '');
+    if (/^\d{12}$/.test(digits)) out.add(`0${digits}`);       // UPC-A -> EAN-13
+    if (/^0\d{12}$/.test(digits)) out.add(digits.slice(1));    // EAN-13 -> UPC-A
+  }
+  return [...out].map(compact).filter(Boolean);
+}
+
+/** First item whose codes (barcode, SKU…) equal the scanned value. */
+export function findByCode(items, raw, codes) {
+  const wanted = codeCandidates(raw);
+  if (!wanted.length) return null;
+  return items.find((item) => (codes(item) || []).some((v) => v !== null && v !== undefined && v !== '' && wanted.includes(compact(v)))) || null;
+}
+
 /** Split `text` into [{ text, hit }] parts for highlighting the words of `query`. */
 export function highlight(text, query) {
   const source = String(text ?? '');

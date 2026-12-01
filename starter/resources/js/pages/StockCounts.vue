@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import api, { dateTime, errorMessage, unwrapPage } from '../lib/api';
 import SmartSearchInput from '../components/SmartSearchInput.vue';
-import { normalize } from '../lib/smartSearch';
+import { findByCode } from '../lib/smartSearch';
 import { listenForHidScanner, scanFeedback } from '../lib/hidScanner';
 
 const counts = ref([]); const locations = ref([]); const active = ref(null); const loading = ref(false);
@@ -55,11 +55,11 @@ function countOne(i) {
   lastCounted.value = i.id;
   notice.value = `${i.product?.name}: dihitung ${i.counted} (+1)`;
   setTimeout(() => document.getElementById(`sc-row-${i.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 30);
+  return { ok: true, text: `Dihitung ${i.counted} (+1) · stok sistem ${i.system_quantity}` };
 }
 function countByCode(code) {
   if (!active.value || active.value.status !== 'draft') return;
-  const c = normalize(code).replace(/ /g, '');
-  const item = active.value.items.find((i) => itemCodes(i).some((v) => v && normalize(v).replace(/ /g, '') === c));
+  const item = findByCode(active.value.items, code, itemCodes);
   if (item) { scanFeedback(true); countOne(item); } else { scanFeedback(false); error.value = `Kode "${code}" tidak ada di daftar opname lokasi ini.`; }
 }
 let stopHid = null;
@@ -89,7 +89,7 @@ onMounted(load);
 
   <section v-else class="panel">
     <div class="panel-head panel-pad"><div><h2>{{ active.count_number }}</h2><p>{{ active.location?.name }} · isi jumlah hitung fisik. Kosongkan jika belum dihitung.</p></div><span class="soft-pill" :class="STATUS[active.status]?.[1]">{{ STATUS[active.status]?.[0] }}</span></div>
-    <div v-if="active.status === 'draft'" class="toolbar"><SmartSearchInput :items="active.items" :fields="itemFields" :exact="itemCodes" :label="(i) => i.product?.name" :meta="(i) => `${i.product?.sku || ''} · sistem ${i.system_quantity}`" :aside="(i) => (i.counted === '' || i.counted === null) ? 'belum' : `hitung ${i.counted}`" scan scan-title="Scan untuk menghitung (+1)" placeholder="Ketik atau scan barang: setiap scan menambah 1" @select="countOne" @not-found="(c) => error = `Kode &quot;${c}&quot; tidak ada di daftar opname.`" /></div>
+    <div v-if="active.status === 'draft'" class="toolbar"><SmartSearchInput :items="active.items" :fields="itemFields" :exact="itemCodes" :label="(i) => i.product?.name" :meta="(i) => `${i.product?.sku || ''} · sistem ${i.system_quantity}`" :aside="(i) => (i.counted === '' || i.counted === null) ? 'belum' : `hitung ${i.counted}`" scan scan-title="Scan untuk menghitung (+1)" :scan-action="countOne" :not-found-text="() => 'Barang ini tidak ada di daftar opname lokasi ini.'" placeholder="Ketik atau scan barang: setiap scan menambah 1" @select="countOne" @not-found="(c) => error = `Kode &quot;${c}&quot; tidak ada di daftar opname.`" /></div>
     <div class="table-wrap"><table><thead><tr><th>Produk</th><th class="align-right">Stok sistem</th><th class="align-right">Hitung fisik</th><th class="align-right">Selisih</th><th>Catatan</th></tr></thead><tbody>
       <tr v-for="i in active.items" :id="`sc-row-${i.id}`" :key="i.id" :class="{ 'row-hit': lastCounted === i.id }"><td><b>{{ i.product?.name }}</b><small class="sub-cell">{{ i.product?.sku }}</small></td><td class="align-right">{{ i.system_quantity }} {{ i.product?.unit }}</td><td class="align-right"><input v-model="i.counted" class="table-input" type="number" min="0" :disabled="active.status !== 'draft'"></td><td class="align-right" :class="diff(i) ? (diff(i) < 0 ? 'text-red' : 'text-green') : 'text-muted'">{{ diff(i) === null ? '—' : (diff(i) > 0 ? '+' : '') + diff(i) }}</td><td><input v-model="i.note" class="table-note-input" placeholder="Wajib jika selisih" :disabled="active.status !== 'draft'"></td></tr>
     </tbody></table></div>
