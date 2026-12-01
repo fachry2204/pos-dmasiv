@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue';
 import api, { errorMessage, money, unwrapPage } from '../lib/api';
 
 const groups = [
-  { value: 'product', label: 'Per produk' },
+  { value: 'product', label: 'Per produk / varian' },
+  { value: 'product_group', label: 'Per produk (gabung varian)' },
   { value: 'category', label: 'Per kategori' },
   { value: 'event', label: 'Per event' },
   { value: 'sales_person', label: 'Per sales / kasir' },
@@ -16,7 +17,7 @@ const from = ref(monthStart()); const to = ref(today()); const channel = ref('')
 const report = ref(null); const events = ref([]); const loading = ref(false); const exporting = ref(false); const error = ref('');
 const summary = computed(() => report.value?.summary || {});
 const rows = computed(() => report.value?.rows || []);
-const groupLabel = computed(() => groups.find(g => g.value === groupBy.value)?.label.replace('Per ', '') || '');
+const groupLabel = computed(() => groups.find(g => g.value === groupBy.value)?.label.replace('Per ', '').replace(' / varian', '') || '');
 const maxProfit = computed(() => Math.max(1, ...rows.value.map(r => Math.abs(Number(r.gross_profit)))));
 const params = () => ({ from: from.value || undefined, to: to.value || undefined, channel: channel.value || undefined, event_id: eventId.value || undefined, group_by: groupBy.value });
 

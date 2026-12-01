@@ -154,6 +154,7 @@ function navigationGroups() {
 .deco { position: fixed; right: -160px; top: 80px; width: 760px; height: 620px; pointer-events: none; z-index: 0; color: #B3122E; }
 .deco-plane { position: absolute; right: 40px; top: 40px; width: 420px; opacity: .07; transform: rotate(-14deg); filter: saturate(1.2); }
 .deco-swirl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: .09; }
-.page-content, .topbar { position: relative; z-index: 1; }
-.topbar { z-index: 20; }
+/* page-content must not create its own stacking context, otherwise modals inside it end up under the sidebar and topbar. */
+.page-content { position: relative; }
+.topbar { position: relative; z-index: 20; }
 </style>

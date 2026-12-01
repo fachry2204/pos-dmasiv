@@ -13,7 +13,7 @@ final class CategoryController
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('products.view'), 403);
-        return response()->json(Category::query()->withCount('products')->orderBy('name')->get());
+        return response()->json(Category::query()->withCount(['products' => fn ($query) => $query->sellable()])->orderBy('name')->get());
     }
 
     public function store(Request $request): JsonResponse
