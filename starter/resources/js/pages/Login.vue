@@ -28,7 +28,7 @@ async function submit() {
       <div class="login-body">
       <div class="login-heading">
         <span class="eyebrow">SELAMAT DATANG KEMBALI</span>
-        <h1>System<br><em>Stok Opname</em></h1>
+        <h1>System <em>Stok Opname</em></h1>
         <p>Masuk dan kelola penjualan, stok, event, dan pelanggan D'MASIV dalam satu tempat.</p>
       </div>
       <form class="login-form" @submit.prevent="submit">
@@ -70,7 +70,7 @@ async function submit() {
 .login-brand small { display: block; font-size: 11px; letter-spacing: 2.4px; color: #8a5a62; margin-top: 4px; line-height: 1.4; }
 .login-heading { margin: 0; }
 .eyebrow { display: block; font-size: 14px; letter-spacing: 2.4px; color: #b3122e; font-weight: 800; margin-bottom: 18px; }
-.login-heading h1 { font-size: clamp(40px, 4.4vw, 64px); line-height: 1.06; letter-spacing: -2px; color: #2b1217; margin: 0 0 20px; font-weight: 800; }
+.login-heading h1 { font-size: clamp(28px, 3vw, 40px); white-space: nowrap; line-height: 1.06; letter-spacing: -2px; color: #2b1217; margin: 0 0 20px; font-weight: 800; }
 .login-heading h1 em { color: #b3122e; font-style: normal; }
 .login-heading p { font-size: clamp(16px, 1.3vw, 20px); color: #8a5a62; line-height: 1.6; max-width: 560px; margin: 0; }
 .login-form { margin-top: clamp(24px, 4vh, 44px); display: grid; gap: 22px; max-width: 560px; }
@@ -100,6 +100,6 @@ async function submit() {
   .login-visual { display: none; }
   .login-panel { padding: 48px 28px; }
   .login-panel { min-height: 100vh; }
-  .login-heading h1 { font-size: 44px; }
+  .login-heading h1 { font-size: clamp(24px, 7vw, 36px); }
 }
 </style>
