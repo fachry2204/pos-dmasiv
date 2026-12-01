@@ -35,6 +35,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/dashboard', DashboardController::class);
+    Route::get('/dashboard/insights', \App\Http\Controllers\Api\DashboardInsightController::class);
 
     Route::apiResource('products', ProductController::class)->only(['index', 'show', 'store', 'update']);
     Route::get('/categories', [CategoryController::class, 'index']);

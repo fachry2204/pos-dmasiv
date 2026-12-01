@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 final class StoreSettingsService
 {
     public const DEFAULTS = [
-        'store_name' => 'POS-DMASIV',
+        'store_name' => "D'MASIV",
         'store_address' => '',
         'store_phone' => '',
         'receipt_footer' => 'Terima kasih atas kunjungan Anda!',
